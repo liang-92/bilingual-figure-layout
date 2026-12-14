@@ -1,0 +1,17 @@
+{
+  "case_id": "g04-negative-wrong-language",
+  "task": "label_fix",
+  "language_version": "zh",
+  "canvas": {"width_px": 800, "height_px": 500},
+  "background": "#FFFFFF",
+  "base_figure": {
+    "shapes": [
+      {"kind": "rect", "x": 40, "y": 40, "w": 720, "h": 420, "rx": 6, "fill": "#FAFCFE", "stroke": "#C7D5E2", "stroke_width": 1, "panel_id": "a", "role": "panel"}
+    ],
+    "protect_rects": []
+  },
+  "labels": [
+    {"label_id": "X1", "panel_id": "a", "box": [80, 120, 340, 80], "original": "Tumor cell (in vivo)", "target_zh": "Tumour cell (in vivo)", "defect_type": "language_mismatch"}
+  ],
+  "output_contract": {"required_fields": {"case_id": "string", "labels": "list"}}
+}

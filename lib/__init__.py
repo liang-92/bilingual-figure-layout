@@ -1,0 +1,1 @@
+"""Package-internal modules for the figure-label-bilingual skill."""

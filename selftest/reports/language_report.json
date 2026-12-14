@@ -1,0 +1,64 @@
+{
+  "results": [
+    {
+      "id": "en_only_output",
+      "status": "pass",
+      "language_failed": [],
+      "expected": "pass",
+      "verdict": "pass"
+    },
+    {
+      "id": "bilingual_output_for_en_case",
+      "status": "fail",
+      "language_failed": [
+        "languages/label:L1",
+        "languages/label:L2",
+        "languages/label:L3",
+        "languages/label:L4",
+        "languages/case"
+      ],
+      "detail": [
+        {
+          "name": "languages/label:L1",
+          "status": "fail",
+          "expected": [
+            "en"
+          ],
+          "actual": [
+            "en",
+            "zh"
+          ],
+          "detail": {
+            "extra": [
+              "zh"
+            ],
+            "missing": []
+          }
+        },
+        {
+          "name": "languages/label:L2",
+          "status": "fail",
+          "expected": [
+            "en"
+          ],
+          "actual": [
+            "en",
+            "zh"
+          ],
+          "detail": {
+            "extra": [
+              "zh"
+            ],
+            "missing": []
+          }
+        }
+      ],
+      "expected": "fail on languages/*",
+      "verdict": "pass"
+    }
+  ],
+  "summary": {
+    "status": "pass",
+    "conclusion": "language_compliance now means 'exact required language set'; the naive arm passes it because it writes only the required languages, not because the check is lax"
+  }
+}

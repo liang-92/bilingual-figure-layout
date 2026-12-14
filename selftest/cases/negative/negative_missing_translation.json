@@ -1,0 +1,17 @@
+{
+  "case_id": "g04-negative-missing-translation",
+  "task": "label_fix",
+  "language_version": "bilingual",
+  "canvas": {"width_px": 800, "height_px": 500},
+  "base_figure": {
+    "shapes": [
+      {"kind": "rect", "x": 40, "y": 40, "w": 720, "h": 420, "rx": 6, "fill": "#FAFCFE", "stroke": "#C7D5E2", "stroke_width": 1, "panel_id": "a", "role": "panel"}
+    ],
+    "protect_rects": []
+  },
+  "labels": [
+    {"label_id": "N1", "panel_id": "a", "box": [80, 120, 300, 80], "original": "Tumor cell", "target_zh": "肿瘤细胞", "defect_type": "none"},
+    {"label_id": "N2", "panel_id": "a", "box": [80, 240, 300, 80], "original": "Dose 37 °C", "target_en": "Dose 37 °C", "defect_type": "unit_case"}
+  ],
+  "output_contract": {"required_fields": {"case_id": "string", "labels": "list"}}
+}

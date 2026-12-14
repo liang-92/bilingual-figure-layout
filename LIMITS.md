@@ -1,0 +1,59 @@
+# LIMITS
+
+诚实列出本包做不到或没验证的事。凡是能落到具体检查项的，都在 `result.json.limits` 与 `status` 里暴露，不用"已在 LIMITS 说明"抵扣检查结论。
+
+## 1. 位图输入只有粗检，交付完整时状态是 `ok`，置信度是 `coarse`
+
+位图底图只能矩形擦除旧文字（`bitmap_text_erasure_is_rect_patch`），且不产出 SVG（内嵌位图要 base64，提交规则禁止）。此时 `run_case.py` 写：
+
+- `result.json.status = "ok"`（交付完整、无硬失败），粗检写 `status_detail` 与 `dimensions[].confidence`
+- `input_kind = "raster"`
+- 文字、排版、结构三维给 `coarse_pass/coarse_fail`，语言维 `not_checked`
+- 结构维由掩膜外最大通道差（阈值 3/255）与 8×8 分块 SSIM（阈值 0.995）判定；单像素改动能被最大差抓到
+- 掩膜外扩按 `max(8, 0.20*font_size_px)` 计算；72px 标签、2px 描边加 14px 投影的样例在 8px 时
+  残留 `max_abs_diff=26`，14px 时 `max_abs_diff=1`，因此没有沿用固定 8px
+- 文字准确维新增模板匹配：整串 NCC ≥0.85、逐字 NCC ≥0.55，上标单独建格；合成正例整串/逐字均约 1.0，
+  `XXXX 0000` 反例整串 -0.0404、全部字符进 `missing_chars`；缺上标 `6` 的反例 `6` 格 NCC 0.273 并失败
+- `raster_probe` 用 Pillow 独立打开产物并记录 size / mode / alpha
+
+也就是说位图路径的结论是**粗检通过**，不是精确通过。样例见 `runtime_out/b_bitmap5/result.json`。
+
+公开数据集的 `case.json` 清单显示 G04-R01～R04 的 `input_files[].path` 都是 `original.png`
+（1.1–2.2 MB），`output_contract` 只要求 `figure.png` 与 `labels_check.json`。这是 **manifest 推断**，
+不是拿到四张 `original.png` 后目视确认；报告和 `SKILL.md` 不得写成“已确认全位图”。`run_case.py` 对 organizer-local-v1
+结构直接走契约模式：没有模型编辑图时原样复制并写 `status=partial`，细节写 `status_detail`，不冒充通过；
+提供 `--figure` 时核对输入/输出 sha256；交付完整且无硬失败写 `status=ok`，粗检写 `confidence=coarse`；硬失败写 `fail`；缺件才写 `partial`。
+
+## 2. 栅格回读是"同一字符串在多个渲染器下的比对"，不是 OCR
+
+`raster_check.py` 用可探测后端（`resvg → rsvg-convert → resvg-py → cairosvg`）把最终 SVG 栅格化，按语言块裁剪，比较四件事：墨迹存在、渲染宽度 / 参考宽度、墨迹面积比、上标是否真的抬升（上标区段顶部相对相邻正常区段至少高 12% 字号）。它能发现渲染期丢字、错字导致的宽度突变、上下标塌到基线；不能逐字识别内容，也不能保证 100% 召回单个字的差异——一个字丢在长句里时，宽度与面积的变化可能落在容差内，此时靠 `superscript_raised` 或 SVG 级 `scripts` 检查兜底。删掉整个 `<text>` 节点会被 `ink_present`/`bbox` 抓到；删掉一个上标 `tspan` 会被 `superscript_raised` 抓到（`components()` 坐标已改为裁剪相对，候选连通域限定在上标 x 窗口内）。
+
+## 3. 参考渲染器与字体回退
+
+参考画布用 Pillow + 字体栈（Linux 的 Noto CJK / DejaVu，Windows 的微软雅黑 / Arial）绘制同一字符串。换机器、换字体后基线宽度会变，需要重跑 `selftest/run_raster_negative.py` 确认容差仍成立。SVG 本身仍只写字体族名与回退链，不嵌字体。缺字检查走 FreeType charmap，字体文件全部不可读时才退化为 Pillow 的 `.notdef` 掩膜比对。
+
+## 4. 语言检查判的是"语言集合严格相等"，不是翻译质量
+
+`languages/label:<id>` 与 `languages/case` 期望集合来自 `spec.required_languages(case["language_version"])`，实际集合由 SVG 的 `data-lang` 汇总。`language_version="en"` 的案例里出现中文行就判失败（实测：双语输出冒充 en-only，失败名单 `languages/label:L1..L4` + `languages/case`，detail 为 `extra: ["zh"]`）。但它不判断译得对不对，也不判断用词是否地道。
+
+## 5. 长标签的极端情况
+
+全部字号档位都放不下时，取最小档 + 允许第三行，并写 `label_at_min_size` / `label_overflow:<id>`。此时文本可能仍超出框体，检查会判失败并如实反映。
+
+## 6. 双语顺序固定
+
+默认中文在上、英文在下（`typography.bilingual_order`），两侧同字号。英文在左、中文在右的版式需要扩展 `layout_solver`，当前不支持。
+
+## 7. 字宽：真实度量为准，估算逐字符累加
+
+有字体文件时 `lib/textmetrics.py` 走 `freetype:<file>`，`text_width_safety` 固定为 1.0；找不到字体时退回
+`CHAR_WORST` 逐字符累加，不再乘 1.15 这类全局系数。与题 A 共用同一份实现与同一份
+`font_metrics_report.json`；real/table 比值只作回归检查，不是安全系数。
+
+## 8. naive 基线含一项"无区分度"的指标
+
+`gain_report.json` 的 naive 臂是受控模拟（逐词直译 + 固定 10pt + 单行）。`language_compliance` 在两臂都是 1.0，且这是**正确结果**：naive 臂只写案例要求的语言，并没有违反语言版本；旧指标（只判断"有没有中文/英文"）语义太弱才是矛盾来源，现已改为精确语言集比较，见 `selftest/reports/language_report.json`。
+
+## 9. 成绩口径
+
+包内所有数字来自本机实跑（9 次自测、26 项栅格检查、2 个栅格反例、语言正反例、naive 四项指标、位图 status 样例），不含也未声称玻尔平台评分。G04 的内部 70 分是自造等权口径，只用于纵向比较；对标 85 的保守判断另见审计报告，不把 70 当平台分。

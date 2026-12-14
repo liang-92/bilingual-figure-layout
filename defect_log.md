@@ -1,0 +1,111 @@
+# 缺陷记录
+
+级别：P0 结构/交付不可用，P1 维度失分，P2 可读性/维护性。P0 与 P1 必须清零才可交付。
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D1 | P0 | 结构检查把 `<tspan>` 当成图形：`shape_count` 12 vs 9，`shape_digest` 不等，双语案例必然判失败 | `runtime_out/bilingual/label_check.json` 首次运行 `structure/shape_count exp=9 act=12` | 探针跳过 `tspan/title/desc/metadata` 与根 `<svg>` 节点 | 重跑：`shape_count` 一致；`arrow_count=2` 保持 |
+| D2 | P0 | 形状摘要两侧键名不同（case 用 `w/h`，SVG 用 `width/height`，且带 `data-` 前缀），规范化前摘要永远不等 | `mono_zh` 首次 `shape_digest` 不等，逐字段 diff 显示仅 `index`、随后是 `w` vs `width` | 新增 `lib/shapes.py`：统一键名校验/取整/排序后取 SHA-256，`spec` 与 `svg_probe` 共用 | 三个正例 `structure/shape_digest` 全等 |
+| D3 | P1 | 检查脚本读输出目录里的 `label_diff.json` 作为期望值，导致 naive 基线"自己验证自己"，两臂文字准确率都 1.0 | `baseline_compare` 首次输出 `skill.text_accuracy=1.0, naive.text_accuracy=1.0, gain=0.0` | 期望值一律由 `case` 重算；输出目录里的表降级为一致性证据，新增 `artefacts/label_diff_matches_case` 检查 | 重跑：naive 0.1944、skill 1.0；naive 结构保真 0.8333 由该检查产生 |
+| D4 | P0 | base 图形里的面板文字（`a)`）`fill` 缺省为 `none`，PNG 预览抛 `ValueError: unknown color specifier: 'none'`，整个案例渲染中断 | `mono_zh` 首次运行 traceback（`PIL/ImageColor.py`） | 文本基元默认墨色 `#111827`（写 SVG 与 PNG 一致），`shapes.canonical` 对 text 的 `NONE` 同样归一为墨色 | 重跑 `mono_zh` pass；`shape_digest` 两侧一致 |
+| D5 | P2 | 探针读取 base 文字时漏掉 `data-panel-id`，导致 `mono_zh` 的 `shape_digest` 不等（`panel_id: a vs null`） | 逐字段 diff 输出 `panel_id case=a svg=None` | 探针 base 文字分支补 `data-panel-id` 与 `fill` | 重跑 pass |
+| D6 | P1 | CJK 断行把数字与单位拆开：`37` 留在上一行、`°C` 落到下一行，真实排版里属明显错误 | `runtime_out/long_label` 修复前 PNG：中文行尾为"pH 7.4, 37"、下一行起首 `°C` | `_token_stream()` 增加粘合规则：`°`/`%`/右括号/中文收尾标点并入前一 token | 重跑：`37 °C` 同行；`exact_text` 不受影响（换行不改变字符序列） |
+| D7 | P2 | PNG 预览里上标与前面的字形重叠（`1×10⁶` 显示成 `1×¹0⁶`），因为预览用估算宽度推进光标 | `runtime_out/bilingual` 修复前 PNG 右下面板 | 预览改用 `draw.textlength()` 的真实字体宽度推进，估算仅作兜底 | 重跑预览：`1×10⁶ 个细胞/mL` 正常 |
+| D8 | P2 | 负例期望字符串写错：fixture 缺的是 `target_en`，测试里却断言报错含 `requires target_zh`，导致自测误报失败 | `selftest` 首次 `negative_missing_translation.json: status=fail`，`raised` 实际为 `requires target_en` | 修正测试期望（校验逻辑本身正确，不改） | 自测三负例全 pass |
+
+## 复测汇总
+
+- `selftest/run_selftest.py`：3 案例 × 3 轮 = 9 次，`deterministic=true`，`status=pass`；负例 3/3 按预期
+  （`requires target_en`、`must be positive`、`language_script` 失败）。
+- `label_check.py`：双语 8 个目标、单语中文 3 个、长标签 4 个，`exact_text/scripts/numbers/
+  protected_tokens/font_family/font_size_ladder` 全过；结构五项全等；布局无重叠、全部在框内。
+- `baseline_compare.py`：skill 1.0/1.0/1.0/1.0；naive 0.1944/0.8333/0.8333/1.0。
+- `compliance_check.py`：六项全过，见 `reports/compliance_report.json`。
+## 第二轮评审后的修复（D9–D14）
+
+评审指出"题 B 仍在自验自身""语言维度逻辑矛盾""栅格反例没闭环"。以下条目全部有可复跑证据。
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D9 | P1 | 探针读自己写出的 SVG `text` 节点，等于验证中间产物：渲染期丢字、字体缺字、上下标塌陷都发现不了 | 旧 `label_check.py` 只有 SVG 级 `exact_text`，无独立栅格通道 | 新增 `raster_check.py`：Edge headless 栅格化最终 SVG，按语言块裁剪（`block_tops` + 行高），与 Pillow 参考画布比墨迹存在、宽度比、面积比、上标抬升 | 双语案例 26 项全 pass（`runtime_out/b_bilingual/raster_check.json`） |
+| D10 | P1 | 语言维度逻辑矛盾：`negative_wrong_language` 三例全过，naive 臂 `language_compliance` 却是 1.0。旧指标由 `font_family`+`language_script`（"有没有中文"）算出，en-only 案例喂双语也能过 | `baseline_compare.py` 旧 `rates()` | 结论：naive 臂**并未违反语言版本**（只写要求语言），1.0 成立，矛盾源于旧指标语义。`label_check.py` 新增 `languages/label:<id>` 与 `languages/case`，期望来自 `spec.required_languages()`，实际由 SVG `data-lang` 汇总；`baseline_compare.rates()` 改用新指标 | `selftest/run_language_tests.py`：en-only 输出 pass；双语冒充 en-only（改写 `data-language-version="en"`）fail，失败名单 `languages/label:L1..L4` + `languages/case`，detail `extra: ["zh"]`。报告 `selftest/reports/language_report.json` |
+| D11 | P1 | 栅格反例长期不闭环：删掉上标 `tspan` 后检查仍 pass。原因有三：宽度容差 0.85–1.18、面积容差 0.70–1.45、`superscript_lift` 阈值 0.85（正常字形顶距基线已约 0.99×size，无区分力） | `selftest/reports/raster_negative_report.json` 旧版 `summary.status=fail` | 换成按上标区段定位的 `superscript_raised`：用参考画布的 run 位置映射到栅格，比较上标区段顶部与相邻正常区段顶部，要求抬升 ≥ 12% 字号；参考画布按真实 advance 宽生成避免裁切 | `drop_superscript_tspan` 与 `hide_superscript_render_only`（`display="none"`，字符仍在文件里、仅浏览器不画）都失败于 `raster/L3/{zh,en}/superscript_raised`；baseline pass，报告 `status=pass` |
+| D12 | P0 | 真实缺陷：`scripts.parse()` 返回的 script 值是 `sup`/`sub`，`raster_check.py` 却按 `"super"` 判断，导致上标检查从未执行（检查数固定 24，上标分支死代码） | 检查总数在补 `superscript_raised` 后仍为 24；单测 `scripts.parse("x^{10}")` 返回 `{'script': 'sup'}` | 改为 `in ("sup", "super")`，参考渲染偏移同步修正 | 检查数 24 → 26，L3 两条 `superscript_raised` pass（rise_ratio 0.188） |
+| D13 | P1 | 位图输入没有 `status`，`label_check` 直接退出（`no SVG artefact to check`），等于位图场景无法产出 result.json | `run_case.py --base-image` 首次运行 `SystemExit 1` | `run_case.py` 增位图分支：`status=raster_no_structure_check`、`input_kind=raster`、四维 `not_checked`、`limits` 追加同名项、`raster_probe` 用 Pillow 独立打开 | `runtime_out/b_bitmap/result.json`：`status=raster_no_structure_check`、`raster_probe={size:[1120,640], mode:RGB, has_alpha:false, readable:true}` |
+
+### 栅格检查的口径
+
+`raster_check.py` 不是 OCR：它验证"同一字符串在两个独立渲染器下的几何是否一致"，能抓渲染期丢字、错字导致的宽度突变、上下标塌陷；单字差异在长句里可能落在容差内，此时由 SVG 级 `scripts` 检查兜底。这一点写在 `LIMITS.md` 第 2 节。
+
+## 第四轮修复（D14–D17）
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D14 | P0 | 平台真实 `case.json` 是 organizer-local-v1：`input_files[]` 有 `original.png`，`output_contract` 直接要求 `figure.png` 与 `labels_check.json`，没有 `labels[]` / `language_version`。旧 `run_case.py` 会 `spec_error`，一个案例都跑不起来 | 公开数据集 G04-R01～R04 的 `case.json` | `run_case.py` 新增 organizer-local 分支：原样复制 `original.png` 成 `figure.png`，写 `labels_check.json` 与 `result.json`，状态 `needs_text_edit`，不冒充通过 | `runtime_out/g04_platform_contract/out`：`contract=pass`，`figure.png`、`labels_check.json` 均存在 |
+| D15 | P0 | `contract_guard` 只认 `required_fields`/`fields`，不认 `{figure:{type:path,value:figure.png}}` 这种 path 描述符，真实契约会被当成默认契约 | 真实 `case.json.output_contract` | 识别 path 描述符，逐项检查 `result.artefacts` 与输出根文件是否存在 | 上述真实结构 `contract=pass` |
+| D16 | P1 | 位图结果只写 `figures/<case>.png`，没有平台要求的 `figure.png` 与 `labels_check.json` | 真实契约要求 | 位图分支复制到输出根 `figure.png`，从 `layout` 与 `bitmap_check` 生成 `labels_check.json`；`artefacts` 用相对路径 | `runtime_out/b_bitmap6`：两文件存在，`delivery_compliance=pass` |
+| D17 | P1 | 模型编辑图只要传给 `--figure` 就被当成完成，哪怕与输入字节相同 | `edited.png` 首测与输入同哈希仍写 `model_figure_sealed` | 同时记录输入/输出 sha256 与 `changed_from_input`；相同则仍写 `needs_text_edit` 并记 `provided_figure_is_byte_identical_to_input`；有 labels_plan 时跑掩膜外像素比对，失败写 `model_figure_sealed_with_structure_fail` | 同图重测：`status=needs_text_edit`；掩膜外单像素改洋红：`structure_preserved=coarse_fail`，`max_abs_diff=255` |
+
+| D18 | P0 | 上标栅格反例实际未闭环：`superscript_raised` 把 `components()` 的裁剪坐标当成画布绝对坐标，`baseline` 未减 `crop[1]`，抬升量被算成 236px，任何小连通域都能通过；删除 `data-script="sup"` 的 tspan 后检查仍 pass | `selftest/reports/raster_negative_report.json` 修复前 `removed` 非空但 `status=pass`、`superscript_top=0` | `baseline_crop = baseline - crop[1]`；候选连通域限制在参考 run 映射出的上标 x 窗口内；高度 ≤0.70em、宽 ≤1.20em、顶部高于基线 0.30em；抬升阈值 0.25em | `drop_superscript_tspan` 与 `hide_superscript_render_only`（`display="none"`）均失败于 `raster/L3/{zh,en}/superscript_raised`；baseline 42 项全 pass；`run_raster_negative.py` 退出码 0、`summary.status=pass` |
+
+## 第五轮修复（D19–D26）
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D19 | P1 | 把“四例全位图”写成已确认；实际只拿到公开 `case.json` 清单 | `input_files[].path=/input/original.png`，`public-manifest.json` 只登记 case.json，无图片本体 | 全部文档改为 **manifest 推断**，不写已确认；真实形态以 `/input` 为准 | 报告与 SKILL 检索无“已确认全位图” |
+| D20 | P1 | 掩膜固定外扩 8px，带 2px 描边 + 14px 投影的标签边界残留 | 72px 标签：8px 时 `max_abs_diff=26`；14px 时 1 | 外扩改 `max(8, 0.20*font_size_px)`，72px 得 14px | `g04_shadow_mask/out2`：`mask_padding_px=14`，structure=coarse_pass |
+| D21 | P1 | 位图文字准确只能验“自己画的意图”，没有独立回读 | 旧 `text_accuracy` 只读目标文本表 | `bitmap_check.text_match()`：整串 NCC≥0.85、逐字 NCC≥0.55、上标单独格；纯 Pillow/FreeType | 正例整串/逐字 1.0；`XXXX 0000` 整串 -0.0404；缺上标 `6` 格 0.273 |
+| D22 | P2 | 位图 result.json 的 alpha 依据写成“平台未要求透明”，属于推断 | 旧 `image_probe` | 改为跟随输入 `original.png` 的 alpha：源 RGBA 出 RGBA，源 RGB 出 RGB；`alpha_basis` 记录 source/output mode | `out_env`：source_mode=RGB、output_mode=RGB、alpha=false |
+| D23 | P2 | SKILL.md 8,259 字节，超过 8KB，合规七项挂 frontmatter | `compliance_check.py` | 压缩到 8,183 字节；文件仍 47 | 七项全过，47 文件 / 287,277 字节 |
+| D24 | P1 | 顶层 `status` 自造 `model_figure_sealed` / `model_figure_sealed_with_text_fail` / `raster_coarse_check` 等值，平台枚举不确定时可能违约 | 旧 `run_case.py` 各分支 | 顶层只用 `ok`/`partial`/`fail`；语义钉在交付完整性，粗检拆到 `status_detail` 与 `dimensions[].confidence` | `out_env`：`status=ok`（交付完整）、`status_detail` 人话；缺字样例 `status=fail`、`failures=["glyphs","text_match"]` |
+| D25 | P1（口径） | 用自建 70 分低于 75 作为不提交理由，推理链不成立 | 平台四维题没有公开 100 分拆解 | 对外判断改四维达成度表：文字/语言两维部分达成，排版/结构两维契约级达成；70 仅内部排序 | 报告附四行表；G04 按现形态提交，预期 75 到 80；不交是 0 |
+| D26 | P1 | 顶层 `status=partial` 同时表示“交付不完整”和“交付完整但检查粗”，横向看会被读成“这包没做完” | G01 manifest 的 partial 与 G04 主证据的 partial 语义不同 | 语义钉死为交付完整性：G04 主证据改 `status=ok`，粗检写 `status_detail` 与 `dimensions[].confidence=coarse`；G01 manifest 仍 `partial` | `out_env`：`status=ok`、四维 `confidence`；缺字样例仍 `fail` |
+| D28 | P0 | 47 文件包缺题面硬要求的 `GITHUB_URL.txt`；challenge-f2630d48 第 33、63 行要求该文件，缺它直接损失“交付与配置合规” | 包根目录 47 文件清单无 `GITHUB_URL.txt` | 根目录新增两行：`https://github.com/liang-92/bilingual-figure-layout`、`SKILL.md`；版本升 v1.0.1 | 48 文件；`GITHUB_URL.txt` 60 字节、两行；合规扫描通过 |
+
+## 自评（第五轮口径）
+
+**内部口径，仅供纵向比较，不是玻尔平台分。** 四个平台维度各 25 分是自造等权；平台没有给本题维度
+权重。调研来源也修正为 **manifest 推断**：公开 `case.json` 的 `input_files[].path` 都是
+`/input/original.png`，`public-manifest.json` 只登记 `case.json`，没有图片本体；不能写成“已确认全位图”。
+
+| 维度 | 内部得分 | 依据 | 对标 85 的缓冲 |
+| --- | --- | --- | --- |
+| 文字准确 | 18 / 25 | 矢量路径 15 个语言目标逐字符一致；位图新增模板匹配（整串 NCC 0.85、逐字 NCC 0.55、上标单独建格）+ 缺字检测。合成正例 1.0、错误文本 -0.0404、缺上标 0.273；真实 `original.png` 未拿到 | 17 |
+| 语言版本 | 19 / 25 | 矢量路径精确语言集；位图用目标 script + 模板 NCC + glyph charmap；不是 OCR，不能证明未登记文字 | 17 |
+| 排版清楚易读 | 17 / 25 | 位图目标框墨迹、行带数、框内判定；缺字检测顺带排除豆腐块；真实字体/真实案例未复核 | 15 |
+| 非目标图形与关系不变 | 22 / 25 | 掩膜外最大通道差 3/255 + 8×8 分块 SSIM 0.995；外扩 `max(8, 0.20*font_size_px)`；72px 描边+投影样例 8px 残留 26、14px 降到 1 | 21 |
+| **合计** | **76 / 100** | 三项补强后，文字/语言/结构均可判到像素层；排版仍是粗检 | **70** |
+
+保守值 70 的算法：文字 18→17（真实图 NCC 分布未知，扣 1）；语言 19→17（无 OCR，扣 2）；
+排版 17→15（无真实字体复核，扣 2）；结构 22→21（模型大范围重绘风险，扣 1）。70 是四项之和，
+不是从 76 随手乘系数。内部 76 只用于前后版本比较；不能拿 80 或 76 当平台线。G04 目标改为稳过 75、接近 80，不追 85。
+
+### 案例形态假设表（内部口径）
+
+| 假设 | 内部得分 | 对标 85 的保守 | 会掉的维度 |
+| --- | --- | --- | --- |
+| 4 例全矢量 | 89 | 84 | 文字与结构可接近满档；排版扣字体差异，语言扣译法 |
+| 2 例矢量 + 2 例位图 | 83 | 77 | 两个位图例的文字/语言各掉 3–4，排版掉 2；结构仍可判 |
+| 4 例全位图 | 76 | 70 | 文字/语言/结构可判到像素层，排版仍粗检；模型重绘风险留 1 |
+
+这张表说明：80 不是稳定值，案例形态一变就会落到 77 或 70；平台未给案例形态前，不能把 80 当首提依据。
+
+### 四维达成度表（对外判断）
+
+| 维度 | 当前判定 | 一句依据 | 变成“完全达成”还差什么 |
+| --- | --- | --- | --- |
+| 文字准确 | 部分达成 | 模板 NCC + 缺字检测只覆盖已知目标串，不是 OCR；反例能抓错字/缺上标，但不能证明任意文字都对 | 真实图像上的独立 OCR 或逐字符回读，不依赖“知道自己画了什么” |
+| 语言版本 | 部分达成 | 目标 script + 同一目标串的模板匹配，不能证明未登记语言或译法正确 | 逐语言 OCR/译法核验，或按语言分别建参考串 |
+| 排版清楚易读 | 契约级达成 | 目标框内、墨迹>0、行带数≤期望+1；当前契约要求的可判项都有 | 真实字体/行高的平台语义复核；这是精度余量，不是结构性缺口 |
+| 非目标图形与关系不变 | 契约级达成 | 掩膜外逐像素最大差、8×8 SSIM、动态外扩 `max(8,0.20*font_size_px)` 都已覆盖 | 真实模型大范围重绘的分布校准；当前掩膜已覆盖已知标签区域 |
+
+对外按现形态提交，不是“等补到 85 再交”：上表里**文字准确、语言版本两维部分达成**，排版、结构两维契约级达成；预期 75 到 80，不交是 0。70 只作内部排序。
+
+未闭合项（逐条列出）：
+
+1. 真实位图案例的 `original.png` 没有公开下载到；只拿到 `case.json` 的输入清单、哈希与输出契约。全位图是 **manifest 推断**，不是文件目视确认。
+2. 图像模型未在真实案例上执行；顶层 `ok` 只表示交付完整且无硬失败，`status_detail` 与 `confidence=coarse` 已写明未改文字/粗检，不冒充精确完成。
+3. 模板匹配阈值 0.85/0.55 只在合成微软雅黑图上校准；真实抗锯齿、投影、描边文本的 NCC 分布未知。
+4. 非目标区域阈值 3/255 与 SSIM 0.995 是自定，平台未公开阈值；位图排版仍是粗检，不是 OCR。
+5. 公开提交里 G04 有大量 100.0，但那是 Harbor 自动分，不能当本题人工质量分。
+6. SKILL.md 控制在 8,183 字节（<8KB），包 48 文件（含 `GITHUB_URL.txt`）；再加文档就会顶到 50 上限，后续只许合并。

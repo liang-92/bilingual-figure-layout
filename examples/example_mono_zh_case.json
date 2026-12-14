@@ -1,0 +1,144 @@
+{
+  "case_id": "example-mono-zh",
+  "task": "label_fix",
+  "language_version": "zh",
+  "canvas": {
+    "width_px": 900,
+    "height_px": 560
+  },
+  "background": "#FFFFFF",
+  "base_figure": {
+    "shapes": [
+      {
+        "kind": "rect",
+        "x": 40,
+        "y": 40,
+        "w": 820,
+        "h": 480,
+        "rx": 6,
+        "fill": "#FAFCFE",
+        "stroke": "#C7D5E2",
+        "stroke_width": 1,
+        "panel_id": "a",
+        "role": "panel"
+      },
+      {
+        "kind": "rect",
+        "x": 90,
+        "y": 110,
+        "w": 150,
+        "h": 70,
+        "rx": 6,
+        "fill": "#EAF1F7",
+        "stroke": "#1F5C8B",
+        "stroke_width": 1.5,
+        "panel_id": "a",
+        "role": "node"
+      },
+      {
+        "kind": "rect",
+        "x": 380,
+        "y": 110,
+        "w": 150,
+        "h": 70,
+        "rx": 6,
+        "fill": "#EAF1F7",
+        "stroke": "#1F5C8B",
+        "stroke_width": 1.5,
+        "panel_id": "a",
+        "role": "node"
+      },
+      {
+        "kind": "polyline",
+        "points": [
+          [
+            240,
+            145
+          ],
+          [
+            380,
+            145
+          ]
+        ],
+        "stroke": "#1F5C8B",
+        "stroke_width": 1.5,
+        "panel_id": "a",
+        "role": "arrow",
+        "arrow": true
+      },
+      {
+        "kind": "text",
+        "x": 60,
+        "y": 70,
+        "size": 14,
+        "content": "a)",
+        "font": "Arial, sans-serif",
+        "role": "panel_label",
+        "panel_id": "a"
+      }
+    ],
+    "protect_rects": [
+      [
+        90,
+        110,
+        150,
+        70
+      ],
+      [
+        380,
+        110,
+        150,
+        70
+      ]
+    ]
+  },
+  "labels": [
+    {
+      "label_id": "Z1",
+      "panel_id": "a",
+      "box": [
+        80,
+        210,
+        200,
+        70
+      ],
+      "original": "Tumor cell",
+      "target_zh": "肿瘤细胞",
+      "defect_type": "none"
+    },
+    {
+      "label_id": "Z2",
+      "panel_id": "a",
+      "box": [
+        370,
+        210,
+        260,
+        70
+      ],
+      "original": "Dose: 10^{6} cells/mL, 37 °C",
+      "target_zh": "剂量：10^{6} 个细胞/mL，37 °C",
+      "defect_type": "superscript"
+    },
+    {
+      "label_id": "Z3",
+      "panel_id": "a",
+      "box": [
+        80,
+        330,
+        540,
+        80
+      ],
+      "original": "Mean ± SD, n = 3 (in vivo, pH 7.4)",
+      "target_zh": "平均值 ± 标准差，n = 3（体内，pH 7.4）",
+      "defect_type": "qualifier_keep"
+    }
+  ],
+  "output_contract": {
+    "required_fields": {
+      "case_id": "string",
+      "labels": "list",
+      "dimensions": "object",
+      "limits": "list"
+    }
+  }
+}

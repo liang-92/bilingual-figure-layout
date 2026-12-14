@@ -1,0 +1,194 @@
+{
+  "negative_cases": [
+    {
+      "case": "negative_missing_translation.json",
+      "expected": "requires target_en",
+      "raised": "selftest/cases/negative\\negative_missing_translation.json/N1: language_version=bilingual requires target_en",
+      "status": "pass"
+    },
+    {
+      "case": "negative_bad_box.json",
+      "expected": "must be positive",
+      "raised": "selftest/cases/negative\\negative_bad_box.json/B1: box width and height must be positive",
+      "status": "pass"
+    },
+    {
+      "case": "negative_wrong_language.json",
+      "expected": "language_script failure",
+      "raised": "failures=['font_family', 'language_script']",
+      "status": "pass"
+    }
+  ],
+  "package": "figure-label-bilingual",
+  "positive_cases": [
+    {
+      "case_id": "g04-mock-bilingual",
+      "deterministic": true,
+      "labels": 4,
+      "language_version": "bilingual",
+      "runs": [
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 1,
+          "svg": "g04-mock-bilingual.svg",
+          "svg_sha256": "a079565c33397a7883e9664f608f3ed6db3b057a4136c61ea62406c7a2075f59"
+        },
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 2,
+          "svg": "g04-mock-bilingual.svg",
+          "svg_sha256": "a079565c33397a7883e9664f608f3ed6db3b057a4136c61ea62406c7a2075f59"
+        },
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 3,
+          "svg": "g04-mock-bilingual.svg",
+          "svg_sha256": "a079565c33397a7883e9664f608f3ed6db3b057a4136c61ea62406c7a2075f59"
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "case_id": "g04-mock-mono-zh",
+      "deterministic": true,
+      "labels": 3,
+      "language_version": "zh",
+      "runs": [
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 1,
+          "svg": "g04-mock-mono-zh.svg",
+          "svg_sha256": "618606dd3762dd33c9a048db805c3125330bdb367c0fb4506e28b3329d3714ad"
+        },
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 2,
+          "svg": "g04-mock-mono-zh.svg",
+          "svg_sha256": "618606dd3762dd33c9a048db805c3125330bdb367c0fb4506e28b3329d3714ad"
+        },
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 3,
+          "svg": "g04-mock-mono-zh.svg",
+          "svg_sha256": "618606dd3762dd33c9a048db805c3125330bdb367c0fb4506e28b3329d3714ad"
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "case_id": "g04-mock-long-label",
+      "deterministic": true,
+      "labels": 2,
+      "language_version": "bilingual",
+      "runs": [
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 1,
+          "svg": "g04-mock-long-label.svg",
+          "svg_sha256": "dff9e8dc68705b1f14da1fb497ad8e68aa9048a10a84a0e52b27131644a2d3ec"
+        },
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 2,
+          "svg": "g04-mock-long-label.svg",
+          "svg_sha256": "dff9e8dc68705b1f14da1fb497ad8e68aa9048a10a84a0e52b27131644a2d3ec"
+        },
+        {
+          "contract": "pass",
+          "dimensions": {
+            "delivery_compliance": "pass",
+            "language_version": "pass",
+            "layout_readability": "pass",
+            "structure_preserved": "pass",
+            "text_accuracy": "pass"
+          },
+          "failed_checks": [],
+          "limits": [],
+          "run": 3,
+          "svg": "g04-mock-long-label.svg",
+          "svg_sha256": "dff9e8dc68705b1f14da1fb497ad8e68aa9048a10a84a0e52b27131644a2d3ec"
+        }
+      ],
+      "status": "pass"
+    }
+  ],
+  "runs_per_case": 3,
+  "summary": {
+    "cases": 3,
+    "deterministic": true,
+    "runs": 9,
+    "status": "pass"
+  }
+}

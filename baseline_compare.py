@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Controlled baseline: naive translate + fixed 10 pt, no wrap, vs the verified path.
+
+Both arms are rendered to real files and measured by the same label_check.py, so
+the numbers describe artefacts.  The naive arm is a simulation of a rushed
+workflow (word-by-word translation, qualifiers dropped, one fixed font size, no
+wrapping); it is not an evaluation of any particular translation model.
+
+Usage:
+    python baseline_compare.py --case case.json --workdir tmp/baseline [--report reports/gain_report.json]
+
+Exit codes: 0 report written, 2 case rejected.
+"""
+
+import argparse
+import json
+import pathlib
+import shutil
+import sys
+
+PACKAGE_ROOT = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(PACKAGE_ROOT))
+
+import label_check  # noqa: E402
+import render_labels  # noqa: E402
+import run_case  # noqa: E402
+from lib import layout_solver, naive_translate, scripts, spec  # noqa: E402
+
+NAIVE_TYPOGRAPHY = {
+    "font_size_ladder_pt": [10],
+    "max_lines": 1,
+    "min_font_size_pt": 10,
+    "strict_max_lines": True,
+}
+
+
+def capacity_rate(case, typography):
+    """Share of required labels that the given typography can actually place.
+
+    Measured on the *required* text, so a workflow cannot buy "it fits" by
+    shortening or translating the label away.
+    """
+    version = case["language_version"]
+    size = layout_solver.pt_to_px(typography["font_size_ladder_pt"][0], typography["dpi"])
+    ratio = typography["line_height_ratio"]
+    total = 0
+    fitted = 0
+    for label in case["labels"]:
+        box = [float(value) for value in label["box"]]
+        inner_w = box[2] - 2 * typography["padding_px"]
+        inner_h = box[3] - 2 * typography["padding_px"]
+        for language in spec.required_languages(version):
+            text = spec.expected_text(label, language)
+            if not text:
+                continue
+            total += 1
+            lines = layout_solver.wrap_runs(
+                scripts.parse(str(text)),
+                size,
+                inner_w,
+                typography["max_lines"],
+                typography["text_width_safety"],
+            )
+            if lines and len(lines) * size * ratio <= inner_h:
+                fitted += 1
+    return round(fitted / float(total), 4) if total else 0.0
+
+
+def rates(report):
+    targets = 0
+    exact = 0
+    for label in report["labels"]:
+        for payload in label["languages"].values():
+            targets += 1
+            for check in payload["checks"]:
+                if check["name"] == "exact_text" and check["status"] == "pass":
+                    exact += 1
+    # Language compliance is the exact-set check (`languages/*`), not "some CJK text
+    # exists": an en-only case carrying a Chinese line fails it, as the language
+    # regression run shows.
+    language_checks = report.get("languages") or []
+    language_pass = sum(1 for check in language_checks if check["status"] == "pass")
+    structure_checks = report["structure"]
+    structure = sum(1 for check in structure_checks if check["status"] == "pass") / float(len(structure_checks))
+    layout_checks = report["layout"]
+    layout = sum(1 for check in layout_checks if check["status"] == "pass") / float(len(layout_checks))
+    return {
+        "text_accuracy": round(exact / float(targets), 4) if targets else 0.0,
+        "layout_readability": round(layout, 4),
+        "structure_preserved": round(structure, 4),
+        "language_compliance": round(language_pass / float(len(language_checks)), 4) if language_checks else 0.0,
+        "targets": targets,
+    }
+
+
+def naive_case(case, path):
+    clone = json.loads(json.dumps(case))
+    clone["typography"] = dict(clone.get("typography") or {}, **NAIVE_TYPOGRAPHY)
+    for label in clone["labels"]:
+        if "target_zh" in label:
+            label["target_zh"] = naive_translate.naive_zh(str(label.get("target_en") or label.get("original")))
+        if "target_en" in label:
+            label["target_en"] = naive_translate.naive_en(str(label["target_en"]))
+    spec.write_json(path, clone)
+    return path
+
+
+def compare(case_path, workdir, report_path=None):
+    case = spec.load_case(case_path)
+    workdir = pathlib.Path(workdir)
+    if workdir.exists():
+        shutil.rmtree(workdir)
+    workdir.mkdir(parents=True)
+
+    skill_out = workdir / "skill"
+    run_case.run(str(case_path), skill_out, want_png=False)
+    skill_report = label_check.check(str(case_path), skill_out)
+
+    naive_case_path = naive_case(case, workdir / "naive_case.json")
+    naive_out = workdir / "naive"
+    render_labels.render(str(naive_case_path), naive_out, want_png=False)
+    naive_report = label_check.check(str(case_path), naive_out)
+
+    skill_rates = rates(skill_report)
+    naive_rates = rates(naive_report)
+
+    # Layout is compared as typographic capacity on the required text, because the naive
+    # arm shortens its labels and would otherwise appear to fit perfectly.
+    skill_typography = spec.resolve_typography(case)
+    skill_rates["layout_readability"] = capacity_rate(case, skill_typography)
+    naive_rates["layout_readability"] = capacity_rate(case, dict(skill_typography, **NAIVE_TYPOGRAPHY))
+    gain = {
+        key: round(skill_rates[key] - naive_rates[key], 4)
+        for key in ("text_accuracy", "layout_readability", "structure_preserved", "language_compliance")
+    }
+
+    report = {
+        "case_id": case["case_id"],
+        "simulation_note": (
+            "naive arm = word-by-word translation with parenthetical qualifiers and units "
+            "dropped, one fixed 10 pt size, single line, no wrapping. Both arms are measured "
+            "from the written SVG by label_check.py against the case's required targets."
+        ),
+        "skill": skill_rates,
+        "naive": naive_rates,
+        "gain": gain,
+        "naive_case_limits": json.loads((naive_out / "manifest.json").read_text(encoding="utf-8"))["limits"],
+    }
+    report_path = pathlib.Path(report_path) if report_path else PACKAGE_ROOT / "reports" / "gain_report.json"
+    spec.write_json(report_path, report)
+    report["report_path"] = str(report_path)
+    return report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Compare naive translation against the verified path")
+    parser.add_argument("--case", required=True, nargs="+")
+    parser.add_argument("--workdir", default="tmp/baseline")
+    parser.add_argument("--report", default=None)
+    args = parser.parse_args(argv)
+
+    per_case = []
+    try:
+        for index, case_path in enumerate(args.case):
+            per_case.append(compare(case_path, pathlib.Path(args.workdir) / ("case_%02d" % index), None))
+    except spec.SpecError as exc:
+        print(json.dumps({"status": "spec_error", "message": str(exc)}, ensure_ascii=False))
+        return 2
+
+    aggregate = {"skill": {}, "naive": {}, "gain": {}}
+    for arm in ("skill", "naive", "gain"):
+        for metric in ("text_accuracy", "layout_readability", "structure_preserved", "language_compliance"):
+            values = [entry[arm][metric] for entry in per_case]
+            aggregate[arm][metric] = round(sum(values) / len(values), 4)
+
+    final = {
+        "cases": [entry["case_id"] for entry in per_case],
+        "simulation_note": per_case[0]["simulation_note"],
+        "per_case": per_case,
+        "aggregate": aggregate,
+    }
+    report_path = pathlib.Path(args.report) if args.report else PACKAGE_ROOT / "reports" / "gain_report.json"
+    spec.write_json(report_path, final)
+    print(
+        json.dumps(
+            {"cases": final["cases"], "aggregate": aggregate, "report": str(report_path)},
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

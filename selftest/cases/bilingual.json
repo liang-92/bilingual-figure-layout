@@ -1,0 +1,73 @@
+{
+  "case_id": "g04-mock-bilingual",
+  "task": "label_fix",
+  "language_version": "bilingual",
+  "canvas": {"width_px": 1120, "height_px": 640},
+  "background": "#FFFFFF",
+  "base_figure": {
+    "shapes": [
+      {"kind": "rect", "x": 40, "y": 40, "w": 500, "h": 560, "rx": 6, "fill": "#FAFCFE", "stroke": "#C7D5E2", "stroke_width": 1, "panel_id": "a", "role": "panel"},
+      {"kind": "rect", "x": 580, "y": 40, "w": 500, "h": 560, "rx": 6, "fill": "#FAFCFE", "stroke": "#C7D5E2", "stroke_width": 1, "panel_id": "b", "role": "panel"},
+      {"kind": "rect", "x": 80, "y": 110, "w": 140, "h": 60, "rx": 6, "fill": "#EAF1F7", "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "node"},
+      {"kind": "rect", "x": 300, "y": 110, "w": 140, "h": 60, "rx": 6, "fill": "#EAF1F7", "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "node"},
+      {"kind": "polyline", "points": [[220, 140], [300, 140]], "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "arrow", "arrow": true},
+      {"kind": "circle", "cx": 660, "cy": 140, "r": 40, "fill": "#EAF1F7", "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "b", "role": "node"},
+      {"kind": "rect", "x": 760, "y": 110, "w": 150, "h": 60, "rx": 6, "fill": "#EAF1F7", "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "b", "role": "node"},
+      {"kind": "polyline", "points": [[700, 140], [760, 140]], "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "b", "role": "arrow", "arrow": true},
+      {"kind": "rect", "x": 620, "y": 420, "w": 400, "h": 120, "rx": 4, "fill": "#F4F8FC", "stroke": "#C7D5E2", "stroke_width": 1, "panel_id": "b", "role": "inset"}
+    ],
+    "protect_rects": [
+      [80, 110, 140, 60],
+      [300, 110, 140, 60],
+      [620, 100, 80, 80],
+      [760, 110, 150, 60],
+      [620, 420, 400, 120]
+    ]
+  },
+  "labels": [
+    {
+      "label_id": "L1",
+      "panel_id": "a",
+      "box": [70, 190, 260, 90],
+      "original": "Tumor cell (in vivo, pH 7.4)",
+      "target_en": "Tumour cell (in vivo, pH 7.4)",
+      "target_zh": "肿瘤细胞（体内，pH 7.4）",
+      "defect_type": "spelling"
+    },
+    {
+      "label_id": "L2",
+      "panel_id": "a",
+      "box": [70, 300, 260, 90],
+      "original": "temperature 37 °c",
+      "target_en": "Temperature 37 °C",
+      "target_zh": "温度 37 °C",
+      "defect_type": "unit_case"
+    },
+    {
+      "label_id": "L3",
+      "panel_id": "b",
+      "box": [600, 200, 440, 90],
+      "original": "Mean ± SD, n=3, 1x10^6 cells/mL",
+      "target_en": "Mean ± SD, n = 3, 1×10^{6} cells/mL",
+      "target_zh": "平均值 ± 标准差，n = 3，1×10^{6} 个细胞/mL",
+      "defect_type": "spacing_and_superscript"
+    },
+    {
+      "label_id": "L4",
+      "panel_id": "b",
+      "box": [600, 300, 440, 90],
+      "original": "signal intensity arbitrary unit",
+      "target_en": "Signal intensity (arbitrary unit)",
+      "target_zh": "信号强度（任意单位）",
+      "defect_type": "bracket"
+    }
+  ],
+  "output_contract": {
+    "required_fields": {
+      "case_id": "string",
+      "labels": "list",
+      "dimensions": "object",
+      "limits": "list"
+    }
+  }
+}

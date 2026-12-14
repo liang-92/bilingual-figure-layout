@@ -1,0 +1,51 @@
+{
+  "case_id": "g04-mock-long-label",
+  "task": "label_fix",
+  "language_version": "bilingual",
+  "canvas": {"width_px": 900, "height_px": 560},
+  "background": "#FFFFFF",
+  "base_figure": {
+    "shapes": [
+      {"kind": "rect", "x": 40, "y": 40, "w": 820, "h": 480, "rx": 6, "fill": "#FAFCFE", "stroke": "#C7D5E2", "stroke_width": 1, "panel_id": "a", "role": "panel"},
+      {"kind": "circle", "cx": 160, "cy": 130, "r": 40, "fill": "#EAF1F7", "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "node"},
+      {"kind": "rect", "x": 360, "y": 100, "w": 160, "h": 60, "rx": 6, "fill": "#EAF1F7", "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "node"},
+      {"kind": "polyline", "points": [[200, 130], [360, 130]], "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "arrow", "arrow": true}
+    ],
+    "protect_rects": [
+      [120, 90, 80, 80],
+      [360, 100, 160, 60]
+    ]
+  },
+  "labels": [
+    {
+      "label_id": "W1",
+      "panel_id": "a",
+      "box": [70, 200, 320, 110],
+      "original": "Tumor-infiltrating CD8+ T cell (in vivo, pH 7.4, 37 °C)",
+      "target_en": "Tumour-infiltrating CD8+ T cell (in vivo, pH 7.4, 37 °C)",
+      "target_zh": "肿瘤浸润性CD8+ T细胞（体内，pH 7.4，37 °C）",
+      "defect_type": "long_label"
+    },
+    {
+      "label_id": "W2",
+      "panel_id": "a",
+      "box": [430, 200, 380, 110],
+      "original": "Exhaustion programme measured by flow cytometry at 48 h",
+      "target_en": "Exhaustion programme (flow cytometry, 48 h)",
+      "target_zh": "耗竭程序（流式细胞术，48 h）",
+      "defect_type": "long_label"
+    }
+  ],
+  "typography": {
+    "font_size_ladder_pt": [10, 9, 8, 7],
+    "max_lines": 2
+  },
+  "output_contract": {
+    "required_fields": {
+      "case_id": "string",
+      "labels": "list",
+      "dimensions": "object",
+      "limits": "list"
+    }
+  }
+}
