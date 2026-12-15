@@ -58,7 +58,7 @@
 | D22 | P2 | 位图 result.json 的 alpha 依据写成“平台未要求透明”，属于推断 | 旧 `image_probe` | 改为跟随输入 `original.png` 的 alpha：源 RGBA 出 RGBA，源 RGB 出 RGB；`alpha_basis` 记录 source/output mode | `out_env`：source_mode=RGB、output_mode=RGB、alpha=false |
 | D23 | P2 | SKILL.md 8,259 字节，超过 8KB，合规七项挂 frontmatter | `compliance_check.py` | 压缩到 8,183 字节；文件仍 47 | 七项全过，47 文件 / 287,277 字节 |
 | D24 | P1 | 顶层 `status` 自造 `model_figure_sealed` / `model_figure_sealed_with_text_fail` / `raster_coarse_check` 等值，平台枚举不确定时可能违约 | 旧 `run_case.py` 各分支 | 顶层只用 `ok`/`partial`/`fail`；语义钉在交付完整性，粗检拆到 `status_detail` 与 `dimensions[].confidence` | `out_env`：`status=ok`（交付完整）、`status_detail` 人话；缺字样例 `status=fail`、`failures=["glyphs","text_match"]` |
-| D25 | P1（口径） | 用自建 70 分低于 75 作为不提交理由，推理链不成立 | 平台四维题没有公开 100 分拆解 | 对外判断改四维达成度表：文字/语言两维部分达成，排版/结构两维契约级达成；70 仅内部排序 | 报告附四行表；G04 按现形态提交，预期 75 到 80；不交是 0 |
+| D25 | P1（口径） | 用自建 70 分低于 75 作为不提交理由，推理链不成立 | 平台四维题没有公开 100 分拆解 | 对外判断改四维达成度表：文字/语言两维部分达成，排版/结构两维契约级达成；按现形态提交，证据见 SUBMISSION | 报告附四行表；不再写预测分数 |
 | D26 | P1 | 顶层 `status=partial` 同时表示“交付不完整”和“交付完整但检查粗”，横向看会被读成“这包没做完” | G01 manifest 的 partial 与 G04 主证据的 partial 语义不同 | 语义钉死为交付完整性：G04 主证据改 `status=ok`，粗检写 `status_detail` 与 `dimensions[].confidence=coarse`；G01 manifest 仍 `partial` | `out_env`：`status=ok`、四维 `confidence`；缺字样例仍 `fail` |
 | D28 | P0 | 47 文件包缺题面硬要求的 `GITHUB_URL.txt`；challenge-f2630d48 第 33、63 行要求该文件，缺它直接损失“交付与配置合规” | 包根目录 47 文件清单无 `GITHUB_URL.txt` | 根目录新增两行：`https://github.com/liang-92/bilingual-figure-layout`、`SKILL.md`；版本升 v1.0.1 | 48 文件；`GITHUB_URL.txt` 60 字节、两行；合规扫描通过 |
 
@@ -99,7 +99,7 @@
 | 排版清楚易读 | 契约级达成 | 目标框内、墨迹>0、行带数≤期望+1；当前契约要求的可判项都有 | 真实字体/行高的平台语义复核；这是精度余量，不是结构性缺口 |
 | 非目标图形与关系不变 | 契约级达成 | 掩膜外逐像素最大差、8×8 SSIM、动态外扩 `max(8,0.20*font_size_px)` 都已覆盖 | 真实模型大范围重绘的分布校准；当前掩膜已覆盖已知标签区域 |
 
-对外按现形态提交，不是“等补到 85 再交”：上表里**文字准确、语言版本两维部分达成**，排版、结构两维契约级达成；预期 75 到 80，不交是 0。70 只作内部排序。
+对外按现形态提交，不是“等补到 85 再交”：上表里**文字准确、语言版本两维部分达成**，排版、结构两维契约级达成；证据位置见 `SUBMISSION.md` 与 `selftest/reports/test_report.json`。
 
 未闭合项（逐条列出）：
 
@@ -109,3 +109,13 @@
 4. 非目标区域阈值 3/255 与 SSIM 0.995 是自定，平台未公开阈值；位图排版仍是粗检，不是 OCR。
 5. 公开提交里 G04 有大量 100.0，但那是 Harbor 自动分，不能当本题人工质量分。
 6. SKILL.md 控制在 8,183 字节（<8KB），包 48 文件（含 `GITHUB_URL.txt`）；再加文档就会顶到 50 上限，后续只许合并。
+
+## 第六轮修复（D26–D30）
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D26 | P1 | 排版决策只在 `layout_params.json` 里，没记录实测宽高、overlap/overflow 和四级尝试轨迹，评审无法复核 | 旧输出只有 `layout_params.json` | 新增 `lib/evidence.py`：`layout_report.json` 记录实测框、字号、行数、行距比、overlap、overflow、坐标对账与 `fit -> wrap -> shrink -> overflow` 轨迹 | 双语 4 labels / 4 fit / 4 坐标全等；长标签 W1 行距 17.07 vs 17.06，W2 wrap |
+| D27 | P1 | SVG 坐标、字号可能与排版函数返回值不一致（判定一套、渲染另一套） | 旧 `render_labels` 没有坐标回读 | SVG `<text>` 的 x/y/font-size 直接取 primitive；`run_case.py` 写完读回，与 `layout_report.text_primitives` 逐项比对，不等即 fail | 3/3 证据契约案例通过；`coordinates_mismatch=0`，`line_spacing_mismatch=0` |
+| D28 | P1 | 语言脚本判据把中文行里的 `CD8` 当英文词，长标签 W1 的 zh 行被误判 fail | `label_audit` 首次 `W1/zh: fail`，`detected_profile=bilingual`，输出文字却与目标完全相等 | `_entry_status` 改为：先要求 `exact_output_target`；`bilingual` 条目要求双语 profile；声明 zh/en 行允许科学拉丁标记，只记 `profile_match=false` | 长标签 4/4 pass，`n_profile_mismatch=1`（W1/zh），不再误判 |
+| D29 | P2 | 溢出条目 strategy 仍是 `shrink`，`n_overflow=0`，与 `overflow=true` 矛盾 | 窄框探针首次：`overflow=true`、`strategy=shrink`、`n_overflow=0` | `_strategy_trace` 接收 `overflow_override`，overflow 优先；`n_overflow` 按 entry.overflow 计数 | 窄框探针：`strategy=overflow`、`n_overflow=1`、`requires_human=true`、`limits` 含 `layout_overflow_requires_human` |
+| D30 | P2 | `SKILL.md` 加到 9,356 字节，超过 8KB，合规 frontmatter 失败 | `compliance_check.py` `skill_md_too_large:9356` | 压缩到 7,694 字节，把细节留在 README/SUBMISSION；frontmatter 仍只有 name + description | 合规八项全过；文件仍 49 |

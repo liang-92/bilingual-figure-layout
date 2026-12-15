@@ -1,15 +1,628 @@
 {
+  "bitmap_contract": {
+    "case": "bitmap_contract",
+    "checks": [
+      {
+        "name": "file/label_audit.json",
+        "status": "pass"
+      },
+      {
+        "name": "file/layout_report.json",
+        "status": "pass"
+      },
+      {
+        "name": "file/labels_check.json",
+        "status": "pass"
+      },
+      {
+        "name": "file/result.json",
+        "status": "pass"
+      },
+      {
+        "name": "schema/label_audit.json",
+        "status": "pass"
+      },
+      {
+        "name": "schema/layout_report.json",
+        "status": "pass"
+      },
+      {
+        "name": "contract/pass",
+        "status": "pass"
+      },
+      {
+        "name": "branch/result_written",
+        "status": "pass"
+      }
+    ],
+    "status": "pass"
+  },
+  "degrade_probe": {
+    "cases": {
+      "overflow": {
+        "font_size_px": 9.33,
+        "layout_summary": {
+          "coordinates_checked": 1,
+          "coordinates_mismatch": 0,
+          "labels": 1,
+          "line_spacing_checked": 0,
+          "line_spacing_mismatch": 0,
+          "n_fit": 0,
+          "n_overflow": 1,
+          "n_overlap": 1,
+          "n_requires_human": 1,
+          "n_shrink": 0,
+          "n_wrap": 0
+        },
+        "limits": [
+          "label_at_min_size:T1",
+          "layout_overflow_requires_human"
+        ],
+        "line_count": {
+          "en": 1,
+          "zh": 1
+        },
+        "overflow": true,
+        "requires_human": true,
+        "result_status": "fail",
+        "strategy": "overflow"
+      },
+      "shrink": {
+        "font_size_px": 9.33,
+        "layout_summary": {
+          "coordinates_checked": 1,
+          "coordinates_mismatch": 0,
+          "labels": 1,
+          "line_spacing_checked": 1,
+          "line_spacing_mismatch": 0,
+          "n_fit": 0,
+          "n_overflow": 0,
+          "n_overlap": 0,
+          "n_requires_human": 0,
+          "n_shrink": 1,
+          "n_wrap": 0
+        },
+        "limits": [
+          "label_at_min_size:T1"
+        ],
+        "line_count": {
+          "en": 3,
+          "zh": 3
+        },
+        "overflow": false,
+        "requires_human": false,
+        "result_status": "ok",
+        "strategy": "shrink"
+      }
+    },
+    "status": "pass"
+  },
+  "evidence_contract": [
+    {
+      "case": "bilingual.json",
+      "checks": [
+        {
+          "actual": [
+            "1.0",
+            "1.0"
+          ],
+          "expected": "1.0",
+          "name": "evidence/schema_versions",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            "2026-12-15T05:46:31Z",
+            "2026-12-15T05:46:31Z"
+          ],
+          "expected": "UTC YYYY-MM-DDTHH:MM:SSZ",
+          "name": "evidence/utc_timestamps",
+          "status": "pass"
+        },
+        {
+          "actual": {
+            "image": 0,
+            "text": 8
+          },
+          "expected": "text elements, no raster image",
+          "name": "svg/text_not_outlined",
+          "status": "pass"
+        },
+        {
+          "actual": {
+            "needed": true,
+            "sup": 2,
+            "tspan": 2
+          },
+          "expected": "tspan only when the target has script markup",
+          "name": "svg/tspan_scripts",
+          "status": "pass"
+        },
+        {
+          "actual": 4,
+          "expected": "all text coordinates match primitives",
+          "name": "layout/coordinates_match",
+          "status": "pass"
+        },
+        {
+          "actual": 0,
+          "expected": "line spacing equals solved line height where multi-line",
+          "name": "layout/line_spacing_match",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            {
+              "label_id": "L1",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "L2",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "L3",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "L4",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            }
+          ],
+          "expected": "each label exactly fit,wrap,shrink,overflow with one selected",
+          "name": "layout/four_stage_trace",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            {
+              "label_id": "L1",
+              "selected": [
+                false,
+                false,
+                false,
+                true
+              ],
+              "sequence": [
+                "overflow",
+                "shrink",
+                "wrap",
+                "fit"
+              ],
+              "status": "fail"
+            },
+            {
+              "label_id": "L2",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "L3",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "L4",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            }
+          ],
+          "expected": "a reversed stage sequence must fail",
+          "name": "layout/four_stage_trace_reordered_rejected",
+          "status": "pass"
+        },
+        {
+          "actual": 8,
+          "expected": "all output strings exact",
+          "name": "audit/character_exact",
+          "status": "pass"
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "case": "mono_zh.json",
+      "checks": [
+        {
+          "actual": [
+            "1.0",
+            "1.0"
+          ],
+          "expected": "1.0",
+          "name": "evidence/schema_versions",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            "2026-12-15T05:46:31Z",
+            "2026-12-15T05:46:31Z"
+          ],
+          "expected": "UTC YYYY-MM-DDTHH:MM:SSZ",
+          "name": "evidence/utc_timestamps",
+          "status": "pass"
+        },
+        {
+          "actual": {
+            "image": 0,
+            "text": 4
+          },
+          "expected": "text elements, no raster image",
+          "name": "svg/text_not_outlined",
+          "status": "pass"
+        },
+        {
+          "actual": {
+            "needed": true,
+            "sup": 1,
+            "tspan": 1
+          },
+          "expected": "tspan only when the target has script markup",
+          "name": "svg/tspan_scripts",
+          "status": "pass"
+        },
+        {
+          "actual": 3,
+          "expected": "all text coordinates match primitives",
+          "name": "layout/coordinates_match",
+          "status": "pass"
+        },
+        {
+          "actual": 0,
+          "expected": "line spacing equals solved line height where multi-line",
+          "name": "layout/line_spacing_match",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            {
+              "label_id": "Z1",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "Z2",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "Z3",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            }
+          ],
+          "expected": "each label exactly fit,wrap,shrink,overflow with one selected",
+          "name": "layout/four_stage_trace",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            {
+              "label_id": "Z1",
+              "selected": [
+                false,
+                false,
+                false,
+                true
+              ],
+              "sequence": [
+                "overflow",
+                "shrink",
+                "wrap",
+                "fit"
+              ],
+              "status": "fail"
+            },
+            {
+              "label_id": "Z2",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "Z3",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            }
+          ],
+          "expected": "a reversed stage sequence must fail",
+          "name": "layout/four_stage_trace_reordered_rejected",
+          "status": "pass"
+        },
+        {
+          "actual": 3,
+          "expected": "all output strings exact",
+          "name": "audit/character_exact",
+          "status": "pass"
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "case": "long_label.json",
+      "checks": [
+        {
+          "actual": [
+            "1.0",
+            "1.0"
+          ],
+          "expected": "1.0",
+          "name": "evidence/schema_versions",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            "2026-12-15T05:46:31Z",
+            "2026-12-15T05:46:31Z"
+          ],
+          "expected": "UTC YYYY-MM-DDTHH:MM:SSZ",
+          "name": "evidence/utc_timestamps",
+          "status": "pass"
+        },
+        {
+          "actual": {
+            "image": 0,
+            "text": 5
+          },
+          "expected": "text elements, no raster image",
+          "name": "svg/text_not_outlined",
+          "status": "pass"
+        },
+        {
+          "actual": {
+            "needed": false,
+            "sup": 0,
+            "tspan": 0
+          },
+          "expected": "tspan only when the target has script markup",
+          "name": "svg/tspan_scripts",
+          "status": "pass"
+        },
+        {
+          "actual": 2,
+          "expected": "all text coordinates match primitives",
+          "name": "layout/coordinates_match",
+          "status": "pass"
+        },
+        {
+          "actual": 1,
+          "expected": "line spacing equals solved line height where multi-line",
+          "name": "layout/line_spacing_match",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            {
+              "label_id": "W1",
+              "selected": [
+                false,
+                true,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            },
+            {
+              "label_id": "W2",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            }
+          ],
+          "expected": "each label exactly fit,wrap,shrink,overflow with one selected",
+          "name": "layout/four_stage_trace",
+          "status": "pass"
+        },
+        {
+          "actual": [
+            {
+              "label_id": "W1",
+              "selected": [
+                false,
+                false,
+                true,
+                false
+              ],
+              "sequence": [
+                "overflow",
+                "shrink",
+                "wrap",
+                "fit"
+              ],
+              "status": "fail"
+            },
+            {
+              "label_id": "W2",
+              "selected": [
+                true,
+                false,
+                false,
+                false
+              ],
+              "sequence": [
+                "fit",
+                "wrap",
+                "shrink",
+                "overflow"
+              ],
+              "status": "pass"
+            }
+          ],
+          "expected": "a reversed stage sequence must fail",
+          "name": "layout/four_stage_trace_reordered_rejected",
+          "status": "pass"
+        },
+        {
+          "actual": 4,
+          "expected": "all output strings exact",
+          "name": "audit/character_exact",
+          "status": "pass"
+        }
+      ],
+      "status": "pass"
+    }
+  ],
   "negative_cases": [
     {
       "case": "negative_missing_translation.json",
       "expected": "requires target_en",
-      "raised": "selftest/cases/negative\\negative_missing_translation.json/N1: language_version=bilingual requires target_en",
+      "raised": "C:\\Users\\王亮\\Doubao\\chats\\2026-12-14\\new-chat-2\\figure-label-bilingual\\selftest\\cases\\negative\\negative_missing_translation.json/N1: language_version=bilingual requires target_en",
       "status": "pass"
     },
     {
       "case": "negative_bad_box.json",
       "expected": "must be positive",
-      "raised": "selftest/cases/negative\\negative_bad_box.json/B1: box width and height must be positive",
+      "raised": "C:\\Users\\王亮\\Doubao\\chats\\2026-12-14\\new-chat-2\\figure-label-bilingual\\selftest\\cases\\negative\\negative_bad_box.json/B1: box width and height must be positive",
       "status": "pass"
     },
     {
@@ -36,6 +649,30 @@
             "structure_preserved": "pass",
             "text_accuracy": "pass"
           },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 8,
+              "n_profile_mismatch": 0,
+              "n_unchecked": 0,
+              "total": 8,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 4,
+              "coordinates_mismatch": 0,
+              "labels": 4,
+              "line_spacing_checked": 0,
+              "line_spacing_mismatch": 0,
+              "n_fit": 4,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 0
+            }
+          },
           "failed_checks": [],
           "limits": [],
           "run": 1,
@@ -51,6 +688,30 @@
             "structure_preserved": "pass",
             "text_accuracy": "pass"
           },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 8,
+              "n_profile_mismatch": 0,
+              "n_unchecked": 0,
+              "total": 8,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 4,
+              "coordinates_mismatch": 0,
+              "labels": 4,
+              "line_spacing_checked": 0,
+              "line_spacing_mismatch": 0,
+              "n_fit": 4,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 0
+            }
+          },
           "failed_checks": [],
           "limits": [],
           "run": 2,
@@ -65,6 +726,30 @@
             "layout_readability": "pass",
             "structure_preserved": "pass",
             "text_accuracy": "pass"
+          },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 8,
+              "n_profile_mismatch": 0,
+              "n_unchecked": 0,
+              "total": 8,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 4,
+              "coordinates_mismatch": 0,
+              "labels": 4,
+              "line_spacing_checked": 0,
+              "line_spacing_mismatch": 0,
+              "n_fit": 4,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 0
+            }
           },
           "failed_checks": [],
           "limits": [],
@@ -90,6 +775,30 @@
             "structure_preserved": "pass",
             "text_accuracy": "pass"
           },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 3,
+              "n_profile_mismatch": 0,
+              "n_unchecked": 0,
+              "total": 3,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 3,
+              "coordinates_mismatch": 0,
+              "labels": 3,
+              "line_spacing_checked": 0,
+              "line_spacing_mismatch": 0,
+              "n_fit": 3,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 0
+            }
+          },
           "failed_checks": [],
           "limits": [],
           "run": 1,
@@ -105,6 +814,30 @@
             "structure_preserved": "pass",
             "text_accuracy": "pass"
           },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 3,
+              "n_profile_mismatch": 0,
+              "n_unchecked": 0,
+              "total": 3,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 3,
+              "coordinates_mismatch": 0,
+              "labels": 3,
+              "line_spacing_checked": 0,
+              "line_spacing_mismatch": 0,
+              "n_fit": 3,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 0
+            }
+          },
           "failed_checks": [],
           "limits": [],
           "run": 2,
@@ -119,6 +852,30 @@
             "layout_readability": "pass",
             "structure_preserved": "pass",
             "text_accuracy": "pass"
+          },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 3,
+              "n_profile_mismatch": 0,
+              "n_unchecked": 0,
+              "total": 3,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 3,
+              "coordinates_mismatch": 0,
+              "labels": 3,
+              "line_spacing_checked": 0,
+              "line_spacing_mismatch": 0,
+              "n_fit": 3,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 0
+            }
           },
           "failed_checks": [],
           "limits": [],
@@ -144,6 +901,30 @@
             "structure_preserved": "pass",
             "text_accuracy": "pass"
           },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 4,
+              "n_profile_mismatch": 1,
+              "n_unchecked": 0,
+              "total": 4,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 2,
+              "coordinates_mismatch": 0,
+              "labels": 2,
+              "line_spacing_checked": 1,
+              "line_spacing_mismatch": 0,
+              "n_fit": 1,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 1
+            }
+          },
           "failed_checks": [],
           "limits": [],
           "run": 1,
@@ -158,6 +939,30 @@
             "layout_readability": "pass",
             "structure_preserved": "pass",
             "text_accuracy": "pass"
+          },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 4,
+              "n_profile_mismatch": 1,
+              "n_unchecked": 0,
+              "total": 4,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 2,
+              "coordinates_mismatch": 0,
+              "labels": 2,
+              "line_spacing_checked": 1,
+              "line_spacing_mismatch": 0,
+              "n_fit": 1,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 1
+            }
           },
           "failed_checks": [],
           "limits": [],
@@ -174,6 +979,30 @@
             "structure_preserved": "pass",
             "text_accuracy": "pass"
           },
+          "evidence": {
+            "label_audit": {
+              "failed_labels": [],
+              "n_fail": 0,
+              "n_pass": 4,
+              "n_profile_mismatch": 1,
+              "n_unchecked": 0,
+              "total": 4,
+              "unchecked_labels": []
+            },
+            "layout_report": {
+              "coordinates_checked": 2,
+              "coordinates_mismatch": 0,
+              "labels": 2,
+              "line_spacing_checked": 1,
+              "line_spacing_mismatch": 0,
+              "n_fit": 1,
+              "n_overflow": 0,
+              "n_overlap": 0,
+              "n_requires_human": 0,
+              "n_shrink": 0,
+              "n_wrap": 1
+            }
+          },
           "failed_checks": [],
           "limits": [],
           "run": 3,
@@ -184,10 +1013,49 @@
       "status": "pass"
     }
   ],
+  "reconciliation": {
+    "checked_at": "2026-12-15T05:46:32.678905Z",
+    "checks": {
+      "bytes": true,
+      "cases": true,
+      "deterministic": true,
+      "files": true,
+      "runs": true
+    },
+    "match": true,
+    "measured": {
+      "binary_files": 0,
+      "bytes": 333772,
+      "excluded_report": "selftest/reports/test_report.json",
+      "files": 49,
+      "scope": "all files except selftest/reports/test_report.json",
+      "text_files": 49
+    },
+    "package_match": true,
+    "selftest_claims": {
+      "bitmap_contract": "pass",
+      "cases": 3,
+      "degrade_probe": "pass",
+      "deterministic": true,
+      "evidence_cases": 3,
+      "runs": 9
+    },
+    "submission_claims": {
+      "bytes": 333772,
+      "cases": 3,
+      "deterministic": true,
+      "files": 49,
+      "runs": 9
+    }
+  },
   "runs_per_case": 3,
   "summary": {
+    "bitmap_contract": "pass",
     "cases": 3,
+    "degrade_probe": "pass",
     "deterministic": true,
+    "evidence_cases": 3,
+    "evidence_failed": [],
     "runs": 9,
     "status": "pass"
   }

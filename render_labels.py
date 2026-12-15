@@ -26,7 +26,7 @@ import sys
 PACKAGE_ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(PACKAGE_ROOT))
 
-from lib import base_figure, layout_solver, png_writer, spec, svg_writer  # noqa: E402
+from lib import base_figure, evidence, layout_solver, png_writer, spec, svg_writer  # noqa: E402
 
 
 def _sha(text):
@@ -53,6 +53,7 @@ def render(case_path, out_dir, want_png=True, base_image=None):
 
     limits = list(solved["limits"])
     artefacts = {}
+    svg_path = None
 
     if base_image:
         png_path = figures_dir / ("%s.png" % case["case_id"])
@@ -98,6 +99,17 @@ def render(case_path, out_dir, want_png=True, base_image=None):
             except png_writer.PreviewUnavailable as exc:
                 limits.append("png_preview_unavailable:%s" % exc)
 
+    audit, layout_report = evidence.write_reports(
+        out_dir,
+        case,
+        label_diff,
+        solved,
+        primitives_text,
+        svg_path=svg_path,
+    )
+    artefacts["label_audit"] = str(out_dir / "label_audit.json")
+    artefacts["layout_report"] = str(out_dir / "layout_report.json")
+
     manifest = {
         "case_id": case["case_id"],
         "language_version": case["language_version"],
@@ -106,6 +118,12 @@ def render(case_path, out_dir, want_png=True, base_image=None):
         "label_count": label_diff["label_count"],
         "target_count": label_diff["target_count"],
         "artefacts": artefacts,
+        "evidence": {
+            "label_audit_status": audit["status"],
+            "layout_report_status": layout_report["status"],
+            "label_audit_schema": audit["schema_version"],
+            "layout_report_schema": layout_report["schema_version"],
+        },
         "limits": limits,
         "overlaps": solved["overlaps"],
         "fonts_declared": {

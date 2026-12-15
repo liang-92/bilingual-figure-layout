@@ -134,6 +134,37 @@ def solve_label(label_entry, typography):
     ladder = [pt_to_px(pt, typography["dpi"]) for pt in typography["font_size_ladder_pt"]]
     min_size = pt_to_px(typography["min_font_size_pt"], typography["dpi"])
 
+    # A separate single-line probe records whether the largest rung could have
+    # been used without wrapping.  It does not change the chosen size; it makes
+    # the fit -> wrap -> shrink -> overflow decision auditable.
+    fit_lines = {}
+    fit_ok = True
+    base_size = ladder[0]
+    for language in languages:
+        text = label_entry["languages"][language]["target"]
+        lines = wrap_runs(scripts.parse(text), base_size, inner_w, 1, safety)
+        fit_lines[language] = lines
+        if lines is None:
+            fit_ok = False
+    if fit_ok:
+        fit_h = sum(_height_of(fit_lines[language], base_size, ratio) for language in languages)
+        if len(languages) > 1:
+            fit_h += base_size * BILINGUAL_GAP_RATIO
+        fit_ok = fit_h <= inner_h
+    else:
+        fit_h = None
+    fit_test = {
+        "size_px": base_size,
+        "max_lines": 1,
+        "fits": bool(fit_ok),
+        "height": None if fit_h is None else round(fit_h, 3),
+        "available_height": inner_h,
+        "lines": {
+            language: (len(fit_lines[language]) if fit_lines[language] else None)
+            for language in languages
+        },
+    }
+
     chosen = None
     attempt_log = []
     for size in ladder:
@@ -242,6 +273,49 @@ def solve_label(label_entry, typography):
         "w": round(widest, 2),
         "h": round((blocks[-1]["bottom"] - blocks[0]["top"]), 2),
     }
+    line_count = {block["language"]: len(block["lines"]) for block in blocks}
+    overflow = any(str(limit).startswith("label_overflow:") for limit in limited)
+    wrapped = chosen["size"] == base_size and any(value > 1 for value in line_count.values())
+    shrunk = chosen["size"] < base_size
+    if overflow:
+        strategy = "overflow"
+    elif shrunk:
+        strategy = "shrink"
+    elif wrapped:
+        strategy = "wrap"
+    else:
+        strategy = "fit"
+    strategy_trace = [
+        {
+            "stage": "fit",
+            "attempted": True,
+            "passed": bool(fit_test["fits"]),
+            "selected": strategy == "fit",
+            "detail": fit_test,
+        },
+        {
+            "stage": "wrap",
+            "attempted": True,
+            "passed": chosen["size"] == base_size and wrapped,
+            "selected": strategy == "wrap",
+            "detail": {"size_px": chosen["size"], "line_count": line_count},
+        },
+        {
+            "stage": "shrink",
+            "attempted": len(ladder) > 1,
+            "passed": shrunk,
+            "selected": strategy == "shrink",
+            "detail": {"size_px": chosen["size"], "attempts": attempt_log},
+        },
+        {
+            "stage": "overflow",
+            "attempted": overflow,
+            "passed": not overflow,
+            "selected": strategy == "overflow",
+            "detail": {"limits": limited},
+        },
+    ]
+
     params = {
         "label_id": label_entry["label_id"],
         "panel_id": label_entry.get("panel_id"),
@@ -250,7 +324,7 @@ def solve_label(label_entry, typography):
         "font_size_px": chosen["size"],
         "font_size_pt": round(chosen["size"] * 72.0 / typography["dpi"], 2),
         "line_height_px": round(chosen["size"] * ratio, 2),
-        "line_count": {block["language"]: len(block["lines"]) for block in blocks},
+        "line_count": line_count,
         "wrap": {
             block["language"]: [scripts.marked(line) for line in block["lines"]] for block in blocks
         },
@@ -267,6 +341,9 @@ def solve_label(label_entry, typography):
         "anchor": anchor,
         "text_bbox": bbox,
         "size_attempts": attempt_log,
+        "fit_test": fit_test,
+        "strategy": strategy,
+        "strategy_trace": strategy_trace,
         "limits": limited,
     }
     return params, primitives

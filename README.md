@@ -30,6 +30,19 @@ figure-label-bilingual/
 ```
 
 
+## 第六轮新增（v1.1.1）
+
+- 两份中间证据：`label_audit.json` 记录每条标签的原文字、目标文字、依据字段/翻译键、动作和逐字符
+  核对；`layout_report.json` 记录实测宽高、字号、行数、行距比、overlap、overflow 与四级降级轨迹。
+- SVG 坐标回读：`render_labels.py` 直接把排版函数返回的 x/y/font-size 写进 `<text>`，写完再由
+  `run_case.py` 读回 SVG 与 `layout_report.text_primitives` 逐项比对，防止“判定一套、渲染另一套”。
+- 语言判据固定为“存在汉字且存在不少于两个字母的拉丁词”，`mL`、`SD`、`pH` 等单位/缩写不计入英文词；
+  已声明 zh/en 行里的 `CD8` 等科学标记只记 `profile_match=false`，不据此把正确行判错。
+- 四级降级有实测：fit、wrap、shrink、overflow 各一条；overflow 写 `requires_human=true`，结果状态
+  `fail`，不删字、不删单位、不删限定语。
+- 位图分支同样写两份报告；没有文字回读时字符核对明确标 `not_checked`，NCC 只作粗检。
+
+
 ## 第三轮评审后新增的能力（v1.3）
 
 - 独立栅格回读：`raster_check.py` 的后端按 `resvg → rsvg-convert → resvg-py → cairosvg` 探测，
@@ -56,6 +69,8 @@ python contract_guard.py --case /input/case.json --result /app/output/result.jso
 ## 已验证的事实（可复现）
 
 - 3 个案例 × 3 次运行 = 9 次，`deterministic: true`，全部 `pass`（`selftest/reports/test_report.json`）。
+- 证据契约：3/3 案例的 `label_audit.json`、`layout_report.json` 通过 schema、UTC、SVG 文本回读、
+  SVG 坐标匹配、四级轨迹与逐字符 `exact_output_target` 检查；位图分支 1/1 通过。
 - 逐字符核对：双语 8 个目标、单语中文 3 个、长标签 4 个，全部 `exact_text` 通过，且 `char_diff` 为空。
 - 结构：`shape_digest`、`shape_count`、`arrow_count`、画布、语言版本五项全等。
 - naive 对照：文字准确率 1.0 vs 0.1944、排版容量 1.0 vs 0.8333、结构保真 1.0 vs 0.8333。

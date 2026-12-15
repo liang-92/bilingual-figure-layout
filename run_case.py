@@ -25,7 +25,7 @@ import contract_guard  # noqa: E402
 import label_check  # noqa: E402
 import raster_check  # noqa: E402
 import render_labels  # noqa: E402
-from lib import render_backend, spec, textmetrics  # noqa: E402
+from lib import evidence, render_backend, spec, textmetrics  # noqa: E402
 
 TEXT_CHECKS = {"presence", "exact_text", "scripts", "numbers", "protected_tokens", "glyphs"}
 LANGUAGE_CHECKS = {"font_family", "language_script"}
@@ -447,6 +447,14 @@ def run_platform_contract(case_path, out_dir, figure=None):
                 % (source_probe.get("mode"), probe_image.mode)
             ),
         }
+    audit, layout_report = evidence.write_bitmap_reports(
+        out,
+        raw.get("case_id"),
+        labels,
+        layout_rows,
+        language_rows,
+        text_match,
+    )
     result = {
         "case_id": raw.get("case_id"),
         "skill": "figure-label-bilingual",
@@ -461,7 +469,18 @@ def run_platform_contract(case_path, out_dir, figure=None):
         "changed_from_input": changed_from_input,
         "input_kind": "raster",
         "output_contract": contract,
-        "artefacts": {"figure": figure_name, "labels_check": labels_name},
+        "artefacts": {
+            "figure": figure_name,
+            "labels_check": labels_name,
+            "label_audit": "label_audit.json",
+            "layout_report": "layout_report.json",
+        },
+        "evidence": {
+            "label_audit_status": audit["status"],
+            "layout_report_status": layout_report["status"],
+            "label_audit_schema": audit["schema_version"],
+            "layout_report_schema": layout_report["schema_version"],
+        },
         "image_probe": image_probe,
         "environment": {
             "svg_renderer": render_backend.probe(),
@@ -632,13 +651,31 @@ def run(case_path, out_dir, want_png=True, base_image=None, figure=None):
         }
 
     report = label_check.check(case_path, out_dir)
+    layout_report_path = pathlib.Path(out_dir) / "layout_report.json"
+    layout_report = None
+    if layout_report_path.is_file() and manifest["artefacts"].get("svg"):
+        layout_report = json.loads(layout_report_path.read_text(encoding="utf-8"))
+        svg_layout_check = evidence.verify_svg_layout(manifest["artefacts"]["svg"], layout_report)
+        report["structure"].append(svg_layout_check)
+        if svg_layout_check["status"] == "fail":
+            report["summary"]["structure_failed"].append(svg_layout_check["name"])
+            report["summary"]["status"] = "fail"
     grouped = _collect(report)
 
     dimensions = {name: _dimension(checks) for name, checks in grouped.items() if name != "delivery_compliance"}
 
     artefacts = manifest["artefacts"]
     svg_ok = bool(artefacts.get("svg")) and pathlib.Path(artefacts["svg"]).exists()
-    artefacts_expected = ["label_diff.json", "layout_params.json", "invariants.json", "typography.json", "manifest.json", "label_check.json"]
+    artefacts_expected = [
+        "label_diff.json",
+        "layout_params.json",
+        "invariants.json",
+        "typography.json",
+        "manifest.json",
+        "label_check.json",
+        "label_audit.json",
+        "layout_report.json",
+    ]
     missing = [name for name in artefacts_expected if not (pathlib.Path(out_dir) / name).exists()]
     dimensions["delivery_compliance"] = {
         "status": "pass" if not missing and (svg_ok or base_image) else ("partial" if not missing else "fail"),
@@ -676,8 +713,13 @@ def run(case_path, out_dir, want_png=True, base_image=None, figure=None):
             key: _relpath(value, out_dir) if isinstance(value, str) and pathlib.Path(value).is_absolute() else value
             for key, value in artefacts.items()
         },
+        "evidence": {
+            "label_audit": json.loads((pathlib.Path(out_dir) / "label_audit.json").read_text(encoding="utf-8")).get("summary"),
+            "layout_report": json.loads((pathlib.Path(out_dir) / "layout_report.json").read_text(encoding="utf-8")).get("summary"),
+        },
         "dimensions": dimensions,
-        "limits": manifest["limits"],
+        "limits": manifest["limits"]
+        + (["layout_overflow_requires_human"] if layout_report and layout_report.get("summary", {}).get("n_overflow") else []),
         "failures": sorted(
             {name for dimension in dimensions.values() for name in dimension["checks_failed"]}
         ),

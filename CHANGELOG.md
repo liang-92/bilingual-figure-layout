@@ -1,8 +1,33 @@
 # CHANGELOG
 
+## v1.1.1
+
+- 对账口径改为“包内全部文件减去 `selftest/reports/test_report.json` 自身”；`measured.files` 仍统计
+  全包文件数，`measured.bytes` 不再把正在写入的测试报告算进去，同一目录连跑两次字节稳定。
+- `match` 改为全部 `checks` 的合取；`runs/cases/deterministic/files/bytes` 任一项 false，
+  `match=false` 且自测退出码非 0。
+- `four_stage_trace` 改为逐 label 断言的严格序列 `fit -> wrap -> shrink -> overflow`，并要求
+  `selected` 恰好一段为 true；报告输出真实序列，顺序颠倒必须 fail。
+- `SUBMISSION.md` 更正首提版本为 v1.0.2，并删除预测分数与旧版绝对化表述。
+
+## v1.1.0
+
+- 新增 `lib/evidence.py`：从同一份排版解算结果和写出的 SVG 生成 `label_audit.json` 与
+  `layout_report.json`，均带 `schema_version=1.0` 和 UTC 时间。
+- `label_audit.json` 逐条记录原文字、目标文字、依据 `case.json:labels[i].target_<lang>` 或
+  `translation_table[key]`、动作、逐字符 diff、输出文字回读与语言脚本判定。
+- `layout_report.json` 记录实测宽高、字号、行数、行距比、overlap、overflow、四级
+  `fit -> wrap -> shrink -> overflow` 轨迹、选中策略与 `requires_human`。
+- `layout_solver.py` 增加单行 fit 探针与策略轨迹；`svg_probe.py` 回读 text 的 x/y/anchor。
+- `run_case.py` 增加 SVG 坐标回读硬检查：每个 `<text>` 的 x/y/font-size 必须等于排版 primitives；
+  `delivery_compliance` 要求两份中间证据存在；位图分支也写两份报告，字符核对明确标
+  `not_checked`，不冒充 OCR。
+- 自测增加证据契约、位图契约和四级降级实测：fit/wrap/shrink/overflow 四条路径均有记录，
+  overflow 写 `requires_human=true` 与 `layout_overflow_requires_human`，不删限定语。
+
 ## v1.0.1
 
-补题面硬要求 `GITHUB_URL.txt`：第一行仓库 URL，第二行 `SKILL.md`，与 `SUBMISSION.md` 同放提交目录根路径。对外结论改为按现形态提交：文字准确、语言版本两维部分达成，排版、结构两维契约级达成，预期 75 到 80；不交是 0。
+补题面硬要求 `GITHUB_URL.txt`：第一行仓库 URL，第二行 `SKILL.md`，与 `SUBMISSION.md` 同放提交目录根路径。当时按现形态提交。
 
 ## 1.0.0
 
