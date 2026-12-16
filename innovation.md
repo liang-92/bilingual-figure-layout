@@ -11,7 +11,7 @@
 
 **证据位置**：`lib/scripts.py:parse/marked`、`lib/svg_writer.py:_text_body`、
 `lib/svg_probe.py:_text_runs`、`label_check.py` 的 `scripts` 检查；
-`selftest/reports/test_report.json` 中双语案例 8 个目标的 `char_diff` 均为空数组。
+包外自测报告中双语案例 8 个目标的 `char_diff` 均为空数组。
 
 ## 2. 期望文字以 case 为唯一真源，"自己验证自己"被结构性排除
 
@@ -23,8 +23,8 @@
 这条改动是在 naive 基线首次跑出"两臂全 1.0"时发现的，属真实缺陷（`defect_log.md` D3）。
 
 **证据位置**：`label_check.py` 第 2 步（`label_diff = spec.build_label_diff(case)`）与
-`artefacts/label_diff_matches_case` 检查；`reports/gain_report.json` 中 naive 臂
-`text_accuracy=0.1944`、`structure_preserved=0.8333` 即由该检查产生。
+`artefacts/label_diff_matches_case` 检查；包外 `gain_report.json` 中 naive 臂
+`text_accuracy=0.0`、`structure_preserved=0.8333` 即由该检查产生。
 
 ## 3. 结构保真用规范化摘要，而不是"看起来没动"
 
@@ -37,7 +37,7 @@
 
 **证据位置**：`lib/shapes.py:canonical/digest`、`lib/spec.py:build_invariants`、
 `lib/svg_probe.py:probe`、`label_check.py` 的 `structure/*` 五项；
-三个正例 9 次运行全部 `structure_preserved: pass`。
+四个正例 12 次运行全部 `structure_preserved: pass`。
 
 
 ## 第四点：不信任自己写出的中间产物

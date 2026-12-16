@@ -17,6 +17,7 @@ import json
 import pathlib
 import shutil
 import sys
+import tempfile
 
 PACKAGE_ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(PACKAGE_ROOT))
@@ -25,6 +26,8 @@ import label_check  # noqa: E402
 import render_labels  # noqa: E402
 import run_case  # noqa: E402
 from lib import layout_solver, naive_translate, scripts, spec  # noqa: E402
+
+DEFAULT_REPORT = pathlib.Path(tempfile.gettempdir()) / "figure-label-bilingual_selftest" / "gain_report.json"
 
 NAIVE_TYPOGRAPHY = {
     "font_size_ladder_pt": [10],
@@ -69,10 +72,16 @@ def capacity_rate(case, typography):
 def rates(report):
     targets = 0
     exact = 0
+    text_number_symbol_pass = 0
+    text_number_symbol_total = 0
     for label in report["labels"]:
         for payload in label["languages"].values():
             targets += 1
             for check in payload["checks"]:
+                if check["name"] in ("exact_text", "numbers", "scripts", "protected_tokens"):
+                    text_number_symbol_total += 1
+                    if check["status"] == "pass":
+                        text_number_symbol_pass += 1
                 if check["name"] == "exact_text" and check["status"] == "pass":
                     exact += 1
     # Language compliance is the exact-set check (`languages/*`), not "some CJK text
@@ -86,6 +95,11 @@ def rates(report):
     layout = sum(1 for check in layout_checks if check["status"] == "pass") / float(len(layout_checks))
     return {
         "text_accuracy": round(exact / float(targets), 4) if targets else 0.0,
+        "text_number_symbol_accuracy": (
+            round(text_number_symbol_pass / float(text_number_symbol_total), 4)
+            if text_number_symbol_total
+            else 0.0
+        ),
         "layout_readability": round(layout, 4),
         "structure_preserved": round(structure, 4),
         "language_compliance": round(language_pass / float(len(language_checks)), 4) if language_checks else 0.0,
@@ -98,7 +112,8 @@ def naive_case(case, path):
     clone["typography"] = dict(clone.get("typography") or {}, **NAIVE_TYPOGRAPHY)
     for label in clone["labels"]:
         if "target_zh" in label:
-            label["target_zh"] = naive_translate.naive_zh(str(label.get("target_en") or label.get("original")))
+            translated = naive_translate.naive_zh(str(label.get("target_en") or label.get("original")))
+            label["target_zh"] = translated or str(label.get("original") or "")
         if "target_en" in label:
             label["target_en"] = naive_translate.naive_en(str(label["target_en"]))
     spec.write_json(path, clone)
@@ -131,8 +146,30 @@ def compare(case_path, workdir, report_path=None):
     naive_rates["layout_readability"] = capacity_rate(case, dict(skill_typography, **NAIVE_TYPOGRAPHY))
     gain = {
         key: round(skill_rates[key] - naive_rates[key], 4)
-        for key in ("text_accuracy", "layout_readability", "structure_preserved", "language_compliance")
+        for key in (
+            "text_accuracy",
+            "text_number_symbol_accuracy",
+            "layout_readability",
+            "structure_preserved",
+            "language_compliance",
+        )
     }
+    no_difference_reason = {}
+    if gain["language_compliance"] == 0:
+        no_difference_reason["language_compliance"] = (
+            "both arms emit only the languages required by the case; this is an exact-set "
+            "contract gate, not a translation-quality score"
+        )
+    if gain["layout_readability"] == 0:
+        no_difference_reason["layout_readability"] = (
+            "both typographies place every required label inside its box in this case; the "
+            "long-label case is the one that separates the two arms"
+        )
+    if gain["structure_preserved"] == 0:
+        no_difference_reason["structure_preserved"] = (
+            "both arms copy the same base figure; this dimension is a hard invariant, so a "
+            "zero gain is expected when neither arm alters shapes or arrows"
+        )
 
     report = {
         "case_id": case["case_id"],
@@ -141,12 +178,23 @@ def compare(case_path, workdir, report_path=None):
             "dropped, one fixed 10 pt size, single line, no wrapping. Both arms are measured "
             "from the written SVG by label_check.py against the case's required targets."
         ),
+        "metric_definitions": {
+            "text_accuracy": "exact_text check pass rate over every required language target",
+            "text_number_symbol_accuracy": (
+                "exact_text + numbers + scripts + protected_tokens check pass rate; covers "
+                "characters, numbers, units and superscript/subscript runs"
+            ),
+            "layout_readability": "share of required labels that fit with the arm's typography",
+            "structure_preserved": "shape_digest / shape_count / arrow_count / canvas pass rate",
+            "language_compliance": "languages/label:* and languages/case exact-set pass rate",
+        },
         "skill": skill_rates,
         "naive": naive_rates,
         "gain": gain,
+        "no_difference_reason": no_difference_reason,
         "naive_case_limits": json.loads((naive_out / "manifest.json").read_text(encoding="utf-8"))["limits"],
     }
-    report_path = pathlib.Path(report_path) if report_path else PACKAGE_ROOT / "reports" / "gain_report.json"
+    report_path = pathlib.Path(report_path) if report_path else DEFAULT_REPORT
     spec.write_json(report_path, report)
     report["report_path"] = str(report_path)
     return report
@@ -168,18 +216,28 @@ def main(argv=None):
         return 2
 
     aggregate = {"skill": {}, "naive": {}, "gain": {}}
+    metric_names = (
+        "text_accuracy",
+        "text_number_symbol_accuracy",
+        "layout_readability",
+        "structure_preserved",
+        "language_compliance",
+    )
     for arm in ("skill", "naive", "gain"):
-        for metric in ("text_accuracy", "layout_readability", "structure_preserved", "language_compliance"):
+        for metric in metric_names:
             values = [entry[arm][metric] for entry in per_case]
             aggregate[arm][metric] = round(sum(values) / len(values), 4)
 
     final = {
         "cases": [entry["case_id"] for entry in per_case],
         "simulation_note": per_case[0]["simulation_note"],
+        "metric_definitions": per_case[0]["metric_definitions"],
         "per_case": per_case,
         "aggregate": aggregate,
     }
-    report_path = pathlib.Path(args.report) if args.report else PACKAGE_ROOT / "reports" / "gain_report.json"
+    report_path = pathlib.Path(args.report) if args.report else DEFAULT_REPORT
+    for entry in per_case:
+        entry["report_path"] = str(report_path)
     spec.write_json(report_path, final)
     print(
         json.dumps(

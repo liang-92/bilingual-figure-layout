@@ -30,6 +30,17 @@ figure-label-bilingual/
 ```
 
 
+## 第七轮新增（v1.1.2）
+
+- naive 基线从四项扩到五项：新增 `text_number_symbol_accuracy`，把逐字符、数字、上下标 runs
+  与受保护限定语一起计入；零差值项写 `no_difference_reason`，不再只给一个 0。
+- `baseline_compare.py` 的报告改写到包外（默认系统临时目录），用长标签双语案例复算：skill 五项全 1.0；
+  naive 文字 0.0、数字符号 0.25、排版 0.75、结构 0.8333、语言 1.0；语言项无差值的原因已写明。
+- 新增长标签 Unicode 案例：`TNF-α`、`μg/mL`、`37 °C`、`MAPs→MMPs`；4 案例 × 3 轮，
+  每轮记 SVG SHA-256，重复 `label_id` 仍以 `rc=2` + `L1: duplicate label_id` 拒绝。
+- `v1.1.1` 的 90 分路径、位图分支和四级降级不改。
+
+
 ## 第六轮新增（v1.1.1）
 
 - 两份中间证据：`label_audit.json` 记录每条标签的原文字、目标文字、依据字段/翻译键、动作和逐字符
@@ -68,13 +79,13 @@ python contract_guard.py --case /input/case.json --result /app/output/result.jso
 
 ## 已验证的事实（可复现）
 
-- 3 个案例 × 3 次运行 = 9 次，`deterministic: true`，全部 `pass`（`selftest/reports/test_report.json`）。
-- 证据契约：3/3 案例的 `label_audit.json`、`layout_report.json` 通过 schema、UTC、SVG 文本回读、
+- 4 个案例 × 3 次运行 = 12 次，`deterministic: true`，全部 `pass`（包外自测报告，命令输出打印路径）。
+- 证据契约：4/4 案例的 `label_audit.json`、`layout_report.json` 通过 schema、UTC、SVG 文本回读、
   SVG 坐标匹配、四级轨迹与逐字符 `exact_output_target` 检查；位图分支 1/1 通过。
-- 逐字符核对：双语 8 个目标、单语中文 3 个、长标签 4 个，全部 `exact_text` 通过，且 `char_diff` 为空。
+- 逐字符核对：双语 8 个目标、单语中文 3 个、长标签 4 个、Unicode 长标签 4 个，全部 `exact_text` 通过，且 `char_diff` 为空。
 - 结构：`shape_digest`、`shape_count`、`arrow_count`、画布、语言版本五项全等。
-- naive 对照：文字准确率 1.0 vs 0.1944、排版容量 1.0 vs 0.8333、结构保真 1.0 vs 0.8333。
-- 三个负例按预期被拦：缺译文、零宽框、中文位放英文。
+- naive 对照（长标签案例）：文字 1.0 vs 0.0、数字符号 1.0 vs 0.25、排版容量 1.0 vs 0.75、结构保真 1.0 vs 0.8333；语言项两臂均 1.0，原因见包外 `gain_report.json` 的 `no_difference_reason`。
+- 三个负例按预期被拦：缺译文、零宽框、中文位放英文；重复 `label_id` 以 `rc=2` 拒绝。
 
 ## 不做什么
 

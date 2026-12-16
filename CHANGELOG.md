@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v1.1.2
+
+- naive 基线补齐到五项指标：`text_accuracy`、`text_number_symbol_accuracy`（文字 + 数字 +
+  上下标 + 受保护限定语）、`layout_readability`、`structure_preserved`、`language_compliance`；
+  零差值项写 `no_difference_reason`，不用“没有差异”冒充优势。
+- `baseline_compare.py` 的报告改写到包外（默认系统临时目录），不再生成 `reports/gain_report.json`；
+  用长标签双语案例 `long_label.json` 复算，naive 臂为逐词直译 + 固定 10 pt + 单行不换行；
+  skill 1.0/1.0/1.0/1.0/1.0，naive 0.0/0.25/0.75/0.8333/1.0。
+- 新增 `selftest/cases/long_label_unicode.json`：`TNF-α`、`μg/mL`、`37 °C`、`MAPs→MMPs`；
+  自测扩为 4 案例 × 3 轮，逐轮记 SVG SHA-256，`deterministic=true`。
+- 重复 `label_id` 探针保留：CLI `rc=2`，消息含 `L1: duplicate label_id`；不进入渲染。
+- 刷新包外自测报告与对账数字；`v1.1.1` 的 90 分路径和位图分支不改。
+
 ## v1.1.1
 
 - 对账口径改为“包内全部文件减去 `selftest/reports/test_report.json` 自身”；`measured.files` 仍统计

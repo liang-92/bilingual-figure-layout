@@ -67,10 +67,11 @@ naive 臂：逐词直译（丢括号内限定语与单位）、固定 10pt、单
 ## selftest/run_selftest.py
 
 ```
-python selftest/run_selftest.py [--runs 3] [--report selftest/reports/test_report.json]
+python selftest/run_selftest.py [--runs 3] [--report <包外路径>]
 ```
 
 每案例跑 `--runs` 次，比对 SVG 哈希；负例必须按预期失败（`SpecError` 或 `language_script` 检查失败）。
+默认报告写到系统临时目录下的 `figure-label-bilingual_selftest/test_report.json`，不写包内。
 
 
 ## 新增用法（v1.2）

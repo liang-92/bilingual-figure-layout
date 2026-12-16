@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Self test for the label skill: three mock cases x three runs plus negatives.
+"""Self test for the label skill: four mock cases x three runs plus negatives.
 
 Each run executes the real pipeline (diff table -> typography solve -> render ->
-label_check -> result.json -> contract) inside selftest/.runs/, then the directory
-is removed.  The report keeps per-run verdicts and SVG hashes.
+label_check -> result.json -> contract) in a temporary directory outside the
+package, then removes it. The JSON report is written outside the package too, so
+running the test never rewrites a file that ships in the submission.
 
 Negative fixtures cover the three ways this task usually breaks:
 1. a bilingual case missing one translation (validator must refuse to guess);
@@ -11,7 +12,7 @@ Negative fixtures cover the three ways this task usually breaks:
 3. a zh case whose "Chinese" target is still English (label_check must fail it).
 
 Usage:
-    python selftest/run_selftest.py [--runs 3] [--report selftest/reports/test_report.json]
+    python selftest/run_selftest.py [--runs 3] [--report <path outside package>]
 Exit codes: 0 all as expected, 1 otherwise.
 """
 
@@ -20,11 +21,14 @@ import json
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 
 SELFTEST_DIR = pathlib.Path(__file__).resolve().parent
 PACKAGE_ROOT = SELFTEST_DIR.parent
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(PACKAGE_ROOT))
 
 import label_check  # noqa: E402
@@ -32,7 +36,10 @@ import render_labels  # noqa: E402
 import run_case  # noqa: E402
 from lib import spec  # noqa: E402
 
-POSITIVE_CASES = ("bilingual.json", "mono_zh.json", "long_label.json")
+REPORT_ROOT = pathlib.Path(tempfile.gettempdir()) / "figure-label-bilingual_selftest"
+DEFAULT_REPORT = REPORT_ROOT / "test_report.json"
+
+POSITIVE_CASES = ("bilingual.json", "mono_zh.json", "long_label.json", "long_label_unicode.json")
 SPEC_NEGATIVES = (
     ("negative_missing_translation.json", "requires target_en"),
     ("negative_bad_box.json", "must be positive"),
@@ -215,8 +222,8 @@ def run_bitmap_contract(workdir):
     }
 
 
-def run_spec_negative(case_path, expected_fragment):
-    out = SELFTEST_DIR / ".runs" / "_neg"
+def run_spec_negative(case_path, expected_fragment, work_root):
+    out = work_root / "_neg"
     try:
         render_labels.render(str(case_path), str(out), want_png=False)
     except spec.SpecError as exc:
@@ -231,8 +238,8 @@ def run_spec_negative(case_path, expected_fragment):
     return {"case": case_path.name, "expected": expected_fragment, "raised": "no error", "status": "fail"}
 
 
-def run_language_negative(case_path):
-    out = SELFTEST_DIR / ".runs" / "_lang"
+def run_language_negative(case_path, work_root):
+    out = work_root / "_lang"
     try:
         render_labels.render(str(case_path), str(out), want_png=True)
         report = label_check.check(str(case_path), out)
@@ -255,10 +262,31 @@ def run_language_negative(case_path):
     }
 
 
+def run_duplicate_label_probe(work_root):
+    """The CLI must reject a duplicate label_id with rc=2 and name the label."""
+    case = json.loads((SELFTEST_DIR / "cases" / "bilingual.json").read_text(encoding="utf-8"))
+    case["case_id"] = "g04-duplicate-label"
+    case["labels"][1]["label_id"] = case["labels"][0]["label_id"]
+    case_path = work_root / "duplicate_label.json"
+    out_dir = work_root / "duplicate_label_out"
+    spec.write_json(case_path, case)
+    command = [sys.executable, "-B", str(PACKAGE_ROOT / "render_labels.py"), "--case", str(case_path), "--out", str(out_dir)]
+    completed = subprocess.run(command, cwd=str(PACKAGE_ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    observed = (completed.stdout or "") + (completed.stderr or "")
+    label_id = case["labels"][0]["label_id"]
+    ok = completed.returncode == 2 and ("%s: duplicate label_id" % label_id) in observed
+    shutil.rmtree(out_dir, ignore_errors=True)
+    return {
+        "exit_code": completed.returncode,
+        "expected": "rc=2 and %s: duplicate label_id" % label_id,
+        "observed": observed.strip()[-800:],
+        "status": "pass" if ok else "fail",
+    }
+
+
 def build_reconciliation(report):
-    files = [path for path in PACKAGE_ROOT.rglob("*") if path.is_file()]
-    report_path = PACKAGE_ROOT / "selftest" / "reports" / "test_report.json"
-    total_bytes = sum(path.stat().st_size for path in files if path != report_path)
+    files = sorted(path for path in PACKAGE_ROOT.rglob("*") if path.is_file())
+    total_bytes = sum(path.stat().st_size for path in files)
     binary = 0
     for path in files:
         try:
@@ -277,8 +305,7 @@ def build_reconciliation(report):
         "bytes": total_bytes,
         "text_files": len(files) - binary,
         "binary_files": binary,
-        "scope": "all files except selftest/reports/test_report.json",
-        "excluded_report": "selftest/reports/test_report.json",
+        "scope": "all files in package",
     }
     claims = {
         "runs": int(runs_claim.group(1)) if runs_claim else None,
@@ -378,12 +405,19 @@ def run_degrade_probe(workdir):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the label skill self test")
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--report", default=str(SELFTEST_DIR / "reports" / "test_report.json"))
+    parser.add_argument("--report", default=str(DEFAULT_REPORT))
     args = parser.parse_args(argv)
 
-    work_root = SELFTEST_DIR / ".runs"
-    shutil.rmtree(work_root, ignore_errors=True)
-    work_root.mkdir(parents=True, exist_ok=True)
+    report_path = pathlib.Path(args.report).expanduser().resolve()
+    try:
+        report_path.relative_to(PACKAGE_ROOT)
+    except ValueError:
+        pass
+    else:
+        print("--report must stay outside the package: %s" % report_path, file=sys.stderr)
+        return 2
+
+    work_root = pathlib.Path(tempfile.mkdtemp(prefix="figure-label-bilingual_selftest_"))
 
     positive = []
     for name in POSITIVE_CASES:
@@ -397,9 +431,12 @@ def main(argv=None):
 
     spec_negative = []
     for name, fragment in SPEC_NEGATIVES:
-        spec_negative.append(run_spec_negative(SELFTEST_DIR / "cases" / "negative" / name, fragment))
+        spec_negative.append(run_spec_negative(SELFTEST_DIR / "cases" / "negative" / name, fragment, work_root))
 
-    language_negative = run_language_negative(SELFTEST_DIR / "cases" / "negative" / "negative_wrong_language.json")
+    language_negative = run_language_negative(
+        SELFTEST_DIR / "cases" / "negative" / "negative_wrong_language.json", work_root
+    )
+    duplicate_probe = run_duplicate_label_probe(work_root)
     bitmap_contract = run_bitmap_contract(work_root)
     degrade_probe = run_degrade_probe(work_root)
 
@@ -411,6 +448,7 @@ def main(argv=None):
         or any(entry["status"] == "fail" for entry in evidence_contract)
         or any(entry["status"] == "fail" for entry in spec_negative)
         or language_negative["status"] == "fail"
+        or duplicate_probe["status"] == "fail"
         or bitmap_contract["status"] == "fail"
         or degrade_probe["status"] == "fail"
     ):
@@ -423,6 +461,7 @@ def main(argv=None):
         "evidence_contract": evidence_contract,
         "bitmap_contract": bitmap_contract,
         "degrade_probe": degrade_probe,
+        "duplicate_label_probe": duplicate_probe,
         "negative_cases": spec_negative + [language_negative],
         "summary": {
             "cases": len(positive),
@@ -432,6 +471,7 @@ def main(argv=None):
             "evidence_failed": [entry["case"] for entry in evidence_contract if entry["status"] == "fail"],
             "bitmap_contract": bitmap_contract["status"],
             "degrade_probe": degrade_probe["status"],
+            "duplicate_label_probe": duplicate_probe["status"],
             "status": status,
         },
     }

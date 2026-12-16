@@ -62,7 +62,7 @@ description: 按给定的正确文字或中英对照表修正科研图标签，�
 
 ## 自查
 
-1. `python selftest/run_selftest.py`：3 案例 × 3 轮 + 3 个负例（缺译文、零宽框、中文位放英文），并逐案核对 `label_audit.json`、`layout_report.json`、SVG 坐标回读与四级轨迹，必须 `deterministic=true`、`status=pass`。
-2. `python baseline_compare.py --case ...`：naive 对照（逐词直译丢限定语 + 固定 10pt 不换行），四项指标各有差值或写明无差原因。
+1. `python selftest/run_selftest.py`：4 案例 × 3 轮 + 3 个负例（缺译文、零宽框、中文位放英文），并逐案核对 `label_audit.json`、`layout_report.json`、SVG 坐标回读与四级轨迹，必须 `deterministic=true`、`status=pass`。
+2. `python baseline_compare.py --case ...`：naive 对照（逐词直译丢限定语 + 固定 10pt 不换行），文字、数字符号、排版、结构、语言五项指标各有差值或写明无差原因；报告默认写到包外，不再生成包内 `reports/gain_report.json`。
 3. `python compliance_check.py --package .`：文件数、体积、二进制、符号链接、凭证、frontmatter 八项全过。
 4. 人工只看 PNG 预览有没有肉眼可见压字；其余以 `label_check.json` 的 expected/actual 为准。

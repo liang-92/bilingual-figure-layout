@@ -1,0 +1,51 @@
+{
+  "case_id": "g04-mock-long-label-unicode",
+  "task": "label_fix",
+  "language_version": "bilingual",
+  "canvas": {"width_px": 900, "height_px": 560},
+  "background": "#FFFFFF",
+  "base_figure": {
+    "shapes": [
+      {"kind": "rect", "x": 40, "y": 40, "w": 820, "h": 480, "rx": 6, "fill": "#FAFCFE", "stroke": "#C7D5E2", "stroke_width": 1, "panel_id": "a", "role": "panel"},
+      {"kind": "circle", "cx": 160, "cy": 130, "r": 40, "fill": "#EAF1F7", "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "node"},
+      {"kind": "rect", "x": 360, "y": 100, "w": 160, "h": 60, "rx": 6, "fill": "#EAF1F7", "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "node"},
+      {"kind": "polyline", "points": [[200, 130], [360, 130]], "stroke": "#1F5C8B", "stroke_width": 1.5, "panel_id": "a", "role": "arrow", "arrow": true}
+    ],
+    "protect_rects": [
+      [120, 90, 80, 80],
+      [360, 100, 160, 60]
+    ]
+  },
+  "labels": [
+    {
+      "label_id": "U1",
+      "panel_id": "a",
+      "box": [70, 200, 360, 110],
+      "original": "CD8+ T cell (TNF-alpha 10 ug/mL, pH 7.4, 37 C)",
+      "target_en": "CD8+ T cell (TNF-α 10 μg/mL, pH 7.4, 37 °C)",
+      "target_zh": "CD8+ T细胞（TNF-α 10 μg/mL，pH 7.4，37 °C）",
+      "defect_type": "long_label"
+    },
+    {
+      "label_id": "U2",
+      "panel_id": "a",
+      "box": [430, 200, 380, 110],
+      "original": "MAPs to MMPs modification (MMP-2 / MMP-9, pH 7.4)",
+      "target_en": "MAPs→MMPs modification (MMP-2 / MMP-9, pH 7.4)",
+      "target_zh": "MAPs→MMPs 修饰（MMP-2 / MMP-9，pH 7.4）",
+      "defect_type": "long_label"
+    }
+  ],
+  "typography": {
+    "font_size_ladder_pt": [10, 9, 8, 7],
+    "max_lines": 2
+  },
+  "output_contract": {
+    "required_fields": {
+      "case_id": "string",
+      "labels": "list",
+      "dimensions": "object",
+      "limits": "list"
+    }
+  }
+}
