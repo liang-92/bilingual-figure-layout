@@ -515,26 +515,52 @@ def write_bitmap_reports(out_dir, case_id, labels, layout_rows, language_rows, t
     being presented as OCR or exact text.
     """
     out_dir = pathlib.Path(out_dir)
+    match_rows = (text_match or {}).get("labels") or []
     entries = []
     for index, entry in enumerate(labels):
+        label_id = entry.get("label_id") or ("L%d" % (index + 1))
         original = str(entry.get("original") or "")
-        target = str(entry.get("target") or entry.get("target_zh") or entry.get("target_en") or "")
-        language = entry.get("language") or ("zh" if entry.get("target_zh") else "en")
+        targets = entry.get("targets")
+        if not isinstance(targets, dict):
+            targets = {}
+            if entry.get("target_zh") is not None:
+                targets["zh"] = str(entry["target_zh"])
+            if entry.get("target_en") is not None:
+                targets["en"] = str(entry["target_en"])
+            if not targets and entry.get("target") is not None:
+                targets[entry.get("language") or "en"] = str(entry["target"])
+        languages = list(targets.keys())
+        target = " / ".join(str(targets[lang]) for lang in languages)
+        language = languages[0] if languages else (entry.get("language") or "zh")
         profile = language_profile(target)
-        ncc = None
-        for row in (text_match or {}).get("labels") or []:
-            if row.get("label_id") == entry.get("label_id"):
-                ncc = row
-                break
+        rows_by_lang = {
+            row.get("language"): row
+            for row in match_rows
+            if row.get("label_id") == label_id
+        }
+        first_row = rows_by_lang.get(language) or next(iter(rows_by_lang.values()), None)
+        if not rows_by_lang:
+            coarse_status = "not_checked"
+        elif any(row.get("status") != "pass" for row in rows_by_lang.values()):
+            coarse_status = "coarse_fail"
+        else:
+            coarse_status = "coarse_pass"
+        first_target = str(targets.get(language, target))
+        char_checks = {
+            lang: _char_check(original, str(text), None)
+            for lang, text in targets.items()
+        }
         entries.append(
             {
-                "label_id": entry.get("label_id"),
+                "label_id": label_id,
                 "index": index,
                 "language": language,
+                "languages": languages,
                 "expected_profile": language,
                 "detected_profile": profile,
                 "original": original,
                 "target": target,
+                "targets": targets,
                 "output": None,
                 "basis": {
                     "field": "labels_plan.json:labels[%d]" % index,
@@ -542,58 +568,59 @@ def write_bitmap_reports(out_dir, case_id, labels, layout_rows, language_rows, t
                     "source": "labels_plan",
                     "translation_key": None,
                 },
-                "action": _action(original, target, {"source": "labels_plan"}),
-                "char_check": _char_check(original, target, None),
+                "action": _action(original, first_target, {"source": "labels_plan"}),
+                "char_check": _char_check(original, first_target, None),
+                "char_checks": char_checks,
                 "text_elements": 0,
                 "coordinates": [],
-                "coarse_text_match": ncc,
-                "status": "not_checked",
+                "coarse_text_match": first_row,
+                "coarse_text_matches": rows_by_lang,
+                "status": coarse_status,
             }
         )
+    n_pass = sum(1 for entry in entries if entry["status"] == "coarse_pass")
+    n_fail = sum(1 for entry in entries if entry["status"] == "coarse_fail")
+    n_unchecked = len(entries) - n_pass - n_fail
     audit = {
         "schema_version": SCHEMA_VERSION,
         "generated_at_utc": utc_now(),
         "case_id": case_id,
-        "source": "bitmap_no_text_readback",
-        "status": "partial" if entries else "not_checked",
+        "source": "bitmap_template_readback",
+        "status": "coarse_pass" if entries and n_fail == 0 and n_unchecked == 0 else (
+            "coarse_fail" if n_fail else ("partial" if entries else "not_checked")
+        ),
         "summary": {
             "total": len(entries),
-            "n_pass": 0,
-            "n_fail": 0,
-            "n_unchecked": len(entries),
-            "failed_labels": [],
-            "unchecked_labels": [entry.get("label_id") for entry in entries],
+            "n_pass": n_pass,
+            "n_fail": n_fail,
+            "n_unchecked": n_unchecked,
+            "failed_labels": [entry["label_id"] for entry in entries if entry["status"] == "coarse_fail"],
+            "unchecked_labels": [entry["label_id"] for entry in entries if entry["status"] == "not_checked"],
         },
         "entries": entries,
     }
     layout_entries = []
     for row in layout_rows:
+        overflow = (not bool(row.get("box_inside_canvas"))) or row.get("status") == "fail"
         layout_entries.append(
             {
                 "label_id": row.get("label_id"),
                 "box": row.get("box"),
                 "measured": {"ink": row.get("ink"), "bands": row.get("bands")},
-                "font_size_px": None,
+                "font_size_px": row.get("font_size_px"),
                 "line_height_px": None,
                 "line_count": row.get("expected_lines"),
                 "line_spacing_ratio": None,
                 "overlap": [],
-                "overflow": not bool(row.get("box_inside_canvas")),
+                "overflow": overflow,
                 "inside_box": bool(row.get("box_inside_canvas")),
-                "strategy": "bitmap_composite",
-                "degrade_attempts": [
-                    {
-                        "stage": "fit",
-                        "attempted": False,
-                        "passed": False,
-                        "selected": False,
-                        "detail": "bitmap input: text layer is composited into the source pixels",
-                    }
-                ],
+                "strategy": row.get("strategy") or "bitmap_composite",
+                "status": row.get("status"),
+                "degrade_attempts": [],
                 "size_attempts": [],
                 "coordinates": [],
                 "coordinates_match": None,
-                "requires_human": not bool(row.get("box_inside_canvas")),
+                "requires_human": overflow,
             }
         )
     layout_report = {
@@ -601,12 +628,14 @@ def write_bitmap_reports(out_dir, case_id, labels, layout_rows, language_rows, t
         "generated_at_utc": utc_now(),
         "case_id": case_id,
         "source": "bitmap_composite",
-        "status": "partial" if any(entry["overflow"] for entry in layout_entries) else "pass",
+        "status": "pass" if layout_entries and all(entry["status"] == "pass" for entry in layout_entries) else (
+            "partial" if any(entry["overflow"] for entry in layout_entries) else ("pass" if not layout_entries else "fail")
+        ),
         "summary": {
             "labels": len(layout_entries),
-            "n_fit": 0,
-            "n_wrap": 0,
-            "n_shrink": 0,
+            "n_fit": sum(1 for entry in layout_entries if entry["strategy"] == "fit"),
+            "n_wrap": sum(1 for entry in layout_entries if entry["strategy"] == "wrap"),
+            "n_shrink": sum(1 for entry in layout_entries if entry["strategy"] == "shrink"),
             "n_overflow": sum(1 for entry in layout_entries if entry["overflow"]),
             "n_overlap": 0,
             "n_requires_human": sum(1 for entry in layout_entries if entry["requires_human"]),

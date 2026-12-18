@@ -53,6 +53,8 @@ CHAR_WORST = {' ': 0.3, '!': 0.31, '"': 0.44, '#': 0.64, '$': 0.59, '%': 0.89, '
 
 _STATE = {"backend": "table:builtin", "path": None, "font": None, "cache": {}}
 _CMAP_CACHE = {}
+_STACK_PATHS = {}
+_STACK_FONTS = {}
 
 
 def is_cjk(ch: str) -> bool:
@@ -115,6 +117,65 @@ def configure(font_family):
 
 def describe():
     return {"backend": _STATE["backend"], "path": _STATE["path"]}
+
+
+def _stack_key(font_family):
+    return tuple(str(name) for name in (font_family or []))
+
+
+def _stack_path(font_family):
+    key = _stack_key(font_family)
+    if key not in _STACK_PATHS:
+        _STACK_PATHS[key] = _resolve_font(list(font_family or []))
+    return _STACK_PATHS[key]
+
+
+def describe_stack(font_family):
+    """Metrics backend for an explicit font-family stack.
+
+    Layout solves the Chinese and English lines with different stacks, so a
+    single process-wide backend cannot describe both of them honestly.
+    """
+    path = _stack_path(font_family)
+    if path is None:
+        return {"backend": "table:builtin", "path": None, "font_family": list(font_family or [])}
+    return {
+        "backend": "freetype:%s" % pathlib.Path(path).name,
+        "path": path,
+        "font_family": list(font_family or []),
+    }
+
+
+def _stack_font(font_family, size_px):
+    path = _stack_path(font_family)
+    if path is None:
+        return None
+    from PIL import ImageFont
+
+    key = (path, round(float(size_px), 3))
+    cache = _STACK_FONTS.setdefault(path, {})
+    if key not in cache:
+        cache[key] = ImageFont.truetype(path, max(1, int(round(size_px))))
+    return cache[key]
+
+
+def measure_width(text: str, size_px: float, safety: float = 1.0, font_family=None) -> float:
+    """Advance width against an explicit font stack, with table fallback.
+
+    `font_family=None` keeps the legacy process-wide behaviour.  Layout code
+    passes the actual zh/en stack so a readable installed font is measured by
+    FreeType instead of a per-character estimate that can under-report width.
+    """
+    if not text:
+        return 0.0
+    if font_family is not None:
+        font = _stack_font(font_family, size_px)
+        if font is not None:
+            return round(float(font.getlength(text)) * safety, 3)
+        return round(sum(char_factor(ch) for ch in text) * size_px * safety, 3)
+    if using_real_font():
+        return round(float(_font_at(size_px).getlength(text)) * safety, 3)
+    return round(sum(char_factor(ch) for ch in text) * size_px * safety, 3)
 
 
 def using_real_font():

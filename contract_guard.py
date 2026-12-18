@@ -112,8 +112,18 @@ def check(case_path, result_path):
                 continue
             if descriptor.get("required") and key not in artefacts:
                 errors.append({"path": "result.artefacts.%s" % key, "problem": "missing field"})
-                continue
             target = descriptor.get("value")
+            if descriptor.get("required") and key not in result:
+                errors.append({"path": "result.%s" % key, "problem": "missing output_contract field"})
+            elif key in result and target and result.get(key) != target:
+                errors.append(
+                    {
+                        "path": "result.%s" % key,
+                        "problem": "output_contract value mismatch",
+                        "expected": target,
+                        "actual": result.get(key),
+                    }
+                )
             candidate = result_file.parent / target
             if descriptor.get("required") and not candidate.is_file():
                 errors.append(

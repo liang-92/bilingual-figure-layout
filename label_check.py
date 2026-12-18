@@ -23,12 +23,32 @@ Exit codes:
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 PACKAGE_ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(PACKAGE_ROOT))
 
 from lib import layout_solver, scripts, spec, svg_probe, textmetrics  # noqa: E402
+
+
+def _has_prose_latin_word(text):
+    """Detect ordinary Latin-script words that should have been localized.
+
+    Scientific abbreviations and symbols such as MAPs, MMPs, TNF-alpha, CD8+,
+    EC50 or mRNA are not prose: they may legitimately appear in a zh target with
+    zero CJK characters. A normal word (including a capitalised word such as
+    Tumour or cell) is attributable natural-language text and therefore means a
+    zh line actually lacks Chinese.
+    """
+    for token in re.findall(r"[A-Za-z]+", str(text or "")):
+        if len(token) < 3:
+            continue
+        upper = sum(1 for ch in token if ch.isupper())
+        lower = sum(1 for ch in token if ch.islower())
+        if lower >= 2 and upper <= 1:
+            return True
+    return False
 
 
 def _check(name, ok, expected, actual, detail=None):
@@ -58,6 +78,7 @@ def check(case_path, out_dir, report_path=None):
     stored_diff = json.loads((out_dir / "label_diff.json").read_text(encoding="utf-8"))
     invariants = json.loads((out_dir / "invariants.json").read_text(encoding="utf-8"))
     layout = json.loads((out_dir / "layout_params.json").read_text(encoding="utf-8"))
+    layout_by_id = {entry["label_id"]: entry for entry in layout.get("labels") or []}
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     svg_path = manifest["artefacts"].get("svg")
     if not svg_path or not pathlib.Path(svg_path).exists():
@@ -130,9 +151,54 @@ def check(case_path, out_dir, report_path=None):
                 )
             )
 
+            expected_plain = scripts.plain(payload["target"])
+            expected_cjk = [ch for ch in expected_plain if textmetrics.is_cjk(ch)]
+            prose_latin = _has_prose_latin_word(expected_plain)
+            label_layout = layout_by_id.get(label_id) or {"box": [0, 0, 0, 0]}
+            layout_family = (label_layout.get("font_family") or {}).get(language)
+            layout_stack = (
+                _font_stack(layout_family)
+                if isinstance(layout_family, (list, tuple))
+                else (str(layout_family) if layout_family else None)
+            )
             families = {text["font_family"] for text in texts if text["font_family"]}
+            symbolic_target = language == "zh" and len(expected_cjk) == 0 and not prose_latin
+            if symbolic_target:
+                allowed_stacks = {expected_font["zh"], expected_font["en"]}
+                if layout_stack:
+                    expected_font_value = layout_stack
+                    font_ok = families == {layout_stack}
+                    declared_font_names = (
+                        typography["font_family_en"]
+                        if layout_stack == expected_font["en"]
+                        else typography["font_family_zh"]
+                    )
+                else:
+                    expected_font_value = sorted(allowed_stacks)
+                    font_ok = bool(families) and families <= allowed_stacks
+                    declared_font_names = (
+                        typography["font_family_en"]
+                        if expected_font["en"] in families
+                        else typography["font_family_zh"]
+                    )
+                font_rule = "symbolic_target_allows_shared_symbol_font_stack"
+            else:
+                expected_font_value = expected_font[language]
+                font_ok = families == {expected_font_value}
+                declared_font_names = typography["font_family_" + language]
+                font_rule = "language_font_stack"
             checks.append(
-                _check("font_family", families == {expected_font[language]}, expected_font[language], sorted(families))
+                _check(
+                    "font_family",
+                    font_ok,
+                    expected_font_value,
+                    sorted(families),
+                    detail={
+                        "rule": font_rule,
+                        "target_cjk_chars": len(expected_cjk),
+                        "layout_font_stack": layout_stack,
+                    },
+                )
             )
 
             bad_sizes = sorted(
@@ -143,11 +209,60 @@ def check(case_path, out_dir, report_path=None):
                        detail=None if not bad_sizes else "sizes outside the configured ladder")
             )
 
-            if language == "zh":
-                has_cjk = any(textmetrics.is_cjk(ch) for ch in actual_plain)
-                checks.append(_check("language_script", has_cjk, "CJK characters present", has_cjk))
+            label_box = label_layout.get("box") or [0, 0, 0, 0]
+            inner_width = float(label_box[2]) - 2 * typography["padding_px"]
+            line_widths = []
+            for text in texts:
+                width = 0.0
+                for run in text["runs"]:
+                    factor = 0.72 if run["script"] in ("sup", "sub") else 1.0
+                    width += textmetrics.measure_width(
+                        run["text"],
+                        text["size"] * factor,
+                        typography["text_width_safety"],
+                        declared_font_names,
+                    )
+                line_widths.append(round(width, 2))
+            widest_line = max(line_widths) if line_widths else 0.0
+            checks.append(
+                _check(
+                    "measured_width_fits",
+                    bool(texts) and widest_line <= inner_width + 0.01,
+                    round(inner_width, 2),
+                    round(widest_line, 2),
+                    detail={"line_widths_px": line_widths, "font_stack": declared_font_names},
+                )
+            )
 
-            glyphs = textmetrics.missing_glyphs(actual_plain, typography["font_family_" + language])
+            if language in ("zh", "en"):
+                actual_cjk = [ch for ch in actual_plain if textmetrics.is_cjk(ch)]
+                if language == "en":
+                    script_ok = not actual_cjk
+                    expectation = "no CJK characters in an English line"
+                    observed = {"cjk_chars": len(actual_cjk)}
+                elif not expected_cjk and prose_latin:
+                    script_ok = bool(actual_cjk)
+                    expectation = "CJK characters required: zh target contains ordinary Latin-script words"
+                    observed = {
+                        "cjk_chars": len(actual_cjk),
+                        "target_cjk_chars": 0,
+                        "rule": "ordinary_latin_words_require_cjk",
+                    }
+                elif not expected_cjk:
+                    script_ok = True
+                    expectation = "CJK characters not required for a pure symbol/numeric/scientific target"
+                    observed = {
+                        "cjk_chars": len(actual_cjk),
+                        "target_cjk_chars": 0,
+                        "rule": "symbolic_or_numeric_target",
+                    }
+                else:
+                    script_ok = bool(actual_cjk)
+                    expectation = "CJK characters present in a Chinese line"
+                    observed = {"cjk_chars": len(actual_cjk), "target_cjk_chars": len(expected_cjk)}
+                checks.append(_check("language_script", script_ok, expectation, observed))
+
+            glyphs = textmetrics.missing_glyphs(actual_plain, declared_font_names)
             checks.append(
                 _check(
                     "glyphs",
@@ -228,6 +343,12 @@ def check(case_path, out_dir, report_path=None):
         layout_checks.append(
             _check("layout/inside_box:%s" % label["label_id"], inside, box, bbox)
         )
+    overflow_labels = [
+        label["label_id"]
+        for label in layout["labels"]
+        if any(str(limit).startswith("label_overflow:") for limit in (label.get("limits") or []))
+    ]
+    layout_checks.append(_check("layout/overflow_free", not overflow_labels, 0, len(overflow_labels), detail=overflow_labels or None))
 
     labels_failed = [entry["label_id"] for entry in label_reports if entry["status"] == "fail"]
     structure_failed = [check["name"] for check in structure_checks if check["status"] == "fail"]

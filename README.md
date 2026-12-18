@@ -19,7 +19,7 @@ figure-label-bilingual/
 ├── render_labels.py             # 差异表 + 排版求解 + 文本层重建
 ├── label_check.py               # 逐字符 + 上下标 + 限定语 + 字体 + 布局 + 结构
 ├── contract_guard.py            # result.json 契约校验
-├── compliance_check.py          # 六项包合规扫描
+├── compliance_check.py          # 八项包合规扫描
 ├── baseline_compare.py          # naive 对照（直译 + 固定 10pt 不换行）
 ├── lib/                         # textmetrics / scripts / spec / shapes / layout_solver
 │                                 # base_figure / svg_writer / png_writer / svg_probe / naive_translate
@@ -29,6 +29,35 @@ figure-label-bilingual/
 ├── selftest/                    # 正例、负例、语言与栅格测试 + reports/
 ```
 
+
+## 第九轮新增（v1.1.4，高风险缺口修复）
+
+- 版式求解与校验接入真实 FreeType 字体测宽：`lib/textmetrics.py` 按声明 `font_family_zh/en` 栈测量，
+  `layout_solver.py` 按语言栈解算，`label_check.py` 新增 `measured_width_fits` 与 `layout/overflow_free`；
+  `result.json.environment.metrics_backends` 记录 zh/en 实际度量后端。
+- 文本 token 流修正：上/下标 run 依附前一 normal token，不在 `10` 与 `^{6}` 之间断行；闭合标点、
+  `°`、`%`、`µ/μ` 不落行首；`lib/scripts.py` 的 `plain()` 不再误删字面 `}`，受保护模式覆盖 `µ/μ`、
+  `±`、科学计数与 `pH/°C/n=/in vivo` 等。
+- 语言严格化：`label_check.py` 对 `zh` 要求含 CJK、对 `en` 要求不含 CJK，正反例与 `run_language_tests`
+  一致；`run_high_risk.py` 验证 zh-only/en-only/bilingual 只输出案例要求的语言且不额外生成版本。
+- 位图 organizer-local 分支增强：`labels_plan.json` 存在且无 `--figure` 时按 plan 清框并用 Pillow 合成
+  文字层（`render_path=labels_plan_pillow`），逐语言独立做字形/语言/排版与模板 NCC；bilingual 两行分块
+  比对，多行标签按块顶/行高分带；`labels_check.json` 与 `result.json` 增加 `targets`、`checks`、
+  `labels_summary`、`render_path` 与契约顶层字段，`contract_guard.py` 同步检查 result 顶层字段；
+  `bitmap_check.py` 的参考画布基线/上标偏移与 Pillow 输出对齐。新增 `--plan` CLI。
+- `lib/shapes.py` 修正非目标文本字体默认值（`Arial, sans-serif`），使含 base text 的 `shape_digest` 与
+  SVG 回读一致；`run_case.py` 在结果状态为 `fail` 或任一分维 `coarse_fail` 时返回 `rc=1`。
+- 新增 `selftest/run_high_risk.py`（5 类高风险、正反例 92 项断言）：科学符号/上下标/单位逐字符、
+  长标签换行与字号防溢出（含窄框负例）、单/双/三语严格输出（含错误语言负例）、非目标图形与箭头保真
+  （含篡改 SVG 摘要负例）、位图一次跑通与结果对账（含擦除像素与缺语言 plan 负例）。
+- `v1.1.3` 的 `SUBMISSION.md` 文档索引保留在 `CHANGELOG.md`；本轮脚本逐项变更见 diff 与
+  `runtime_out/round3/g04_high_risk_report.json`。
+
+## 第八轮新增（v1.1.3，仅文档）
+
+- 只补 `SUBMISSION.md` 的证据索引表（评审关切 → 包内产物 → 复验命令 → 边界）与 A/B 复验口径；
+  脚本、配置、示例、用例与 v1.1.2 逐字节一致。
+- 主路径、SVG 矢量文字、`layout_report.json`、`label_audit.json`、四级降级与状态枚举全部不变。
 
 ## 第七轮新增（v1.1.2）
 
@@ -66,8 +95,8 @@ figure-label-bilingual/
   缺字列出字符与码位并让 `text_accuracy` 失败。
 - 字宽：字体文件存在时用真实 advance，系数 1.0；不可读时才走逐字符最坏宽度表。
 - 平台契约：G04-R01～R04 四例均为 `original.png` 位图输入，`output_contract` 要求 `figure.png` 与
-  `labels_check.json`。`run_case.py` 可直接接 organizer-local 结构，无编辑图时写 `status=partial`，
-  提供 `--figure` 后按 sha256 判断是否真的改过，不把原图复制当成完成。
+  `labels_check.json`。`run_case.py` 可直接接 organizer-local 结构：有 `labels_plan.json` 时按 plan 合成
+  并逐语言核对；无 plan 时写 `status=partial`；提供 `--figure` 后按 sha256 判断是否真的改过，不把原图复制当成完成。
 
 ## 快速开始
 
@@ -80,6 +109,11 @@ python contract_guard.py --case /input/case.json --result /app/output/result.jso
 ## 已验证的事实（可复现）
 
 - 4 个案例 × 3 次运行 = 12 次，`deterministic: true`，全部 `pass`（包外自测报告，命令输出打印路径）。
+- 五类高风险回归 `selftest/run_high_risk.py`：5 个分段、92 项断言全过（工作目录与报告写到包外），含
+  科学符号/上下标/单位逐字符、长标签换行与字号、单/双语严格输出、非目标结构/箭头保真、位图一次跑通与
+  记录完整性；正常向量案例 `metrics_backends.zh/en` 均为 `freetype:*`。
+- 位图 organizer-local：有完整 `labels_plan.json` 时自动合成 `figure.png` 并以双语两行逐语言做模板 NCC，
+  全部通过写 `status=ok`；缺图/缺语言/擦除像素或被篡改 SVG 均按 fail 或 partial 如实记录，不伪造通过。
 - 证据契约：4/4 案例的 `label_audit.json`、`layout_report.json` 通过 schema、UTC、SVG 文本回读、
   SVG 坐标匹配、四级轨迹与逐字符 `exact_output_target` 检查；位图分支 1/1 通过。
 - 逐字符核对：双语 8 个目标、单语中文 3 个、长标签 4 个、Unicode 长标签 4 个，全部 `exact_text` 通过，且 `char_diff` 为空。
@@ -108,3 +142,9 @@ python contract_guard.py --case /input/case.json --result /app/output/result.jso
   "limits": []
 }
 ```
+
+## v1.1.5 返修复核
+
+按最终复核报告修复 G04：纯符号 zh 目标不再因无 CJK 误报（普通英文词仍失败）；位图 text_match 参考模板
+复刻渲染器 run 级字体选择并绑定 layout 行带；失败边界按 output_contract 补齐 `labels=[]` 等必填字段。
+主路径 SVG 矢量文字、layout_report、label_audit、四级降级与状态枚举不变。

@@ -42,8 +42,12 @@ def marked(runs):
 
 
 def plain(text):
-    """Markup removed, used for width measurement and for wrapping."""
-    return marked(parse(text)).replace("^{", "").replace("_{", "").replace("}", "")
+    """Markup removed, used for width measurement and for wrapping.
+
+    Only the markup braces are removed; a literal brace that is part of the
+    target string stays in the plain text instead of disappearing silently.
+    """
+    return "".join(run["text"] for run in parse(text))
 
 
 def char_diff(expected, actual):
@@ -70,8 +74,10 @@ PROTECTED_PATTERNS = (
     re.compile(r"\bpH\s?\d+(?:\.\d+)?"),
     re.compile(r"\d+(?:\.\d+)?\s?°C"),
     re.compile(r"\d+(?:\.\d+)?\s?%"),
+    re.compile(r"\d+\s?×\s?10(?:\^\{?[+-]?\d+\}?)?\d*"),
+    re.compile(r"\d+(?:\.\d+)?\s?±\s?\d+(?:\.\d+)?"),
     re.compile(r"\d+(?:\.\d+)?\s?(?:h|min|s|d)\b"),
-    re.compile(r"\d+(?:\.\d+)?\s?(?:mM|µM|nM|mg|µg|ng|mL|µL|mm|µm|nm|kDa|Da)\b"),
+    re.compile(r"\d+(?:\.\d+)?\s?(?:mM|[µμ]M|nM|mg|[µμ]g|ng|mL|[µμ]L|mm|[µμ]m|nm|kDa|Da)\b"),
     re.compile(r"n\s?=\s?\d+"),
     re.compile(r"mean\s?±\s?(?:SD|SEM)"),
     re.compile(r"\b(?:in vivo|in vitro|ex vivo)\b"),

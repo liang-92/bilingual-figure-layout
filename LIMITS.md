@@ -8,12 +8,13 @@
 
 - `result.json.status = "ok"`（交付完整、无硬失败），粗检写 `status_detail` 与 `dimensions[].confidence`
 - `input_kind = "raster"`
-- 文字、排版、结构三维给 `coarse_pass/coarse_fail`，语言维 `not_checked`
+- 文字、语言、排版、结构四维给 `coarse_pass/coarse_fail`；有 `labels_plan.json` 时双语标签按 `zh`/`en` 两行分别做字形与模板 NCC、语言脚本与排版行带检查；没有 plan 时语言/字形只记录 `not_checked`/`partial` 原因
 - 结构维由掩膜外最大通道差（阈值 3/255）与 8×8 分块 SSIM（阈值 0.995）判定；单像素改动能被最大差抓到
 - 掩膜外扩按 `max(8, 0.20*font_size_px)` 计算；72px 标签、2px 描边加 14px 投影的样例在 8px 时
   残留 `max_abs_diff=26`，14px 时 `max_abs_diff=1`，因此没有沿用固定 8px
-- 文字准确维新增模板匹配：整串 NCC ≥0.85、逐字 NCC ≥0.55，上标单独建格；合成正例整串/逐字均约 1.0，
-  `XXXX 0000` 反例整串 -0.0404、全部字符进 `missing_chars`；缺上标 `6` 的反例 `6` 格 NCC 0.273 并失败
+- 文字准确维模板匹配：整串 NCC ≥0.85、逐字 NCC ≥0.55，上标单独建格；多行按 block_top/line_height 分带；
+  合成正例整串/逐字均约 1.0，`XXXX 0000` 反例整串 -0.0404、全部字符进 `missing_chars`；缺上标 `6` 的反例
+  `6` 格 NCC 0.273 并失败；擦除整框的反例 `text_match` fail、`result.status=fail`
 - `raster_probe` 用 Pillow 独立打开产物并记录 size / mode / alpha
 
 也就是说位图路径的结论是**粗检通过**，不是精确通过。样例见 `runtime_out/b_bitmap5/result.json`。
@@ -21,8 +22,11 @@
 公开数据集的 `case.json` 清单显示 G04-R01～R04 的 `input_files[].path` 都是 `original.png`
 （1.1–2.2 MB），`output_contract` 只要求 `figure.png` 与 `labels_check.json`。这是 **manifest 推断**，
 不是拿到四张 `original.png` 后目视确认；报告和 `SKILL.md` 不得写成“已确认全位图”。`run_case.py` 对 organizer-local-v1
-结构直接走契约模式：没有模型编辑图时原样复制并写 `status=partial`，细节写 `status_detail`，不冒充通过；
-提供 `--figure` 时核对输入/输出 sha256；交付完整且无硬失败写 `status=ok`，粗检写 `confidence=coarse`；硬失败写 `fail`；缺件才写 `partial`。
+结构直接走契约模式：没有 `labels_plan.json`/模型编辑图时原样复制并写 `status=partial`，细节写 `status_detail`，不冒充通过；
+有 `labels_plan.json` 且无 `--figure` 时按 plan 清框并用 Pillow 合成文字层（`render_path=labels_plan_pillow`，记
+`bitmap_text_erasure_is_rect_patch`、`bitmap_text_rendered_with_pillow`、`bitmap_text_rendered_from_labels_plan`），
+再跑逐语言字形/语言/排版/NCC 与掩膜外结构粗检，全通过写 `status=ok`，否则 `fail`；提供 `--figure` 时核对输入/输出 sha256；
+plan 缺少必需语言、目标缺失或像素核对失败都写 `fail`，缺件才写 `partial`。
 
 ## 2. 栅格回读是"同一字符串在多个渲染器下的比对"，不是 OCR
 
@@ -38,7 +42,7 @@
 
 ## 5. 长标签的极端情况
 
-全部字号档位都放不下时，取最小档 + 允许第三行，并写 `label_at_min_size` / `label_overflow:<id>`。此时文本可能仍超出框体，检查会判失败并如实反映。
+全部字号档位都放不下时，取最小档 + 允许第三行，并写 `label_at_min_size:<id>` 与 `layout_overflow_requires_human`。此时文本可能仍超出框体，`layout/overflow_free` 与 `<label_id>` 框内检查会判失败并如实反映；负例实测结果 `fail`、`layout_readability=fail`。
 
 ## 6. 双语顺序固定
 
@@ -56,4 +60,12 @@
 
 ## 9. 成绩口径
 
-包内所有数字来自本机实跑（12 次自测、26 项栅格检查、2 个栅格反例、语言正反例、naive 五项指标、位图 status 样例），不含也未声称玻尔平台评分。G04 的内部 70 分是自造等权口径，只用于纵向比较；对标 85 的保守判断另见审计报告，不把 70 当平台分。
+包内所有数字来自本机实跑（12 次自测、26 项栅格检查、2 个栅格反例、语言正反例、naive 五项指标、位图样例、五类高风险回归 92 项断言），不含也未声称玻尔平台评分。历史内部等权分只用于纵向比较，不把内部口径当平台分。
+
+## 10. v1.1.5 外部验收边界
+
+- 真实位图 `original.png`、真实图像模型与 Agent 视觉读图生成 `labels_plan` 仍未在真实案例上执行，
+  属外部 UNVERIFIED 项；包内合成位图与受控模板 NCC 只能证明检查器与管线逻辑。
+- 位图上标 `10^6` 的精确字形/上标识别仍建议人工或官方 OCR 复核；模板 NCC 通过不得写成已获得官方 OCR 确认。
+- 纯符号 zh 标签（如 `MAPs→MMPs`）免 CJK 仅适用于非普通拉丁词的符号/数字/科学记号；普通英文词
+  仍按语言错误失败，不改变 `languages/case` 对语言集合的精确要求。

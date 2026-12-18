@@ -119,3 +119,26 @@
 | D28 | P1 | 语言脚本判据把中文行里的 `CD8` 当英文词，长标签 W1 的 zh 行被误判 fail | `label_audit` 首次 `W1/zh: fail`，`detected_profile=bilingual`，输出文字却与目标完全相等 | `_entry_status` 改为：先要求 `exact_output_target`；`bilingual` 条目要求双语 profile；声明 zh/en 行允许科学拉丁标记，只记 `profile_match=false` | 长标签 4/4 pass，`n_profile_mismatch=1`（W1/zh），不再误判 |
 | D29 | P2 | 溢出条目 strategy 仍是 `shrink`，`n_overflow=0`，与 `overflow=true` 矛盾 | 窄框探针首次：`overflow=true`、`strategy=shrink`、`n_overflow=0` | `_strategy_trace` 接收 `overflow_override`，overflow 优先；`n_overflow` 按 entry.overflow 计数 | 窄框探针：`strategy=overflow`、`n_overflow=1`、`requires_human=true`、`limits` 含 `layout_overflow_requires_human` |
 | D30 | P2 | `SKILL.md` 加到 9,356 字节，超过 8KB，合规 frontmatter 失败 | `compliance_check.py` `skill_md_too_large:9356` | 压缩到 7,694 字节，把细节留在 README/SUBMISSION；frontmatter 仍只有 name + description | 合规八项全过；文件仍 49 |
+
+## 第九轮修复（D31–D37，v1.1.4）
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D31 | P1 | 版式求解未接真实字体测宽，table 估算偏窄导致长英文/中文行存在真实溢出风险 | 旧 `layout_solver` 未调用 `textmetrics.configure`；基线 `environment.metrics_backend=table:builtin`，实测 L1 en table 217.12 vs msyh 241.66、L3 zh table 345.92 vs 392.16 | `lib/textmetrics.py` 增按字体栈 `describe_stack/measure_width`；`layout_solver.py` 按 zh/en 栈真实测宽并输出 `inner_width/measured_widths/metrics_backend`；`result.environment.metrics_backends` 记录两语言后端 | 高风险 case1 `metrics_backends.zh/en=freetype:*`；正向、长标签、双语自测全通过 |
+| D32 | P1 | 位图模板匹配只取单个 target，双语只查一侧且多行换行按整框比较必错 | 旧 `bitmap_check.text_match` 只取 `target or target_zh or target_en`，不读 layout 行带 | 改为 `language_version` 过滤后逐语言一行；按 `wrap/block_tops/line_height_px` 分带；参考画布基线/上标偏移对齐 png_writer，1–2px 抗锯齿平移用 padded NCC，逐字小格搜索 x/y | 双语位图自动合成 `text_match 2/2 pass`；擦除整框负例 fail；高风险 case5 18 项断言全过 |
+| D33 | P1 | organizer-local 位图有 plan 也不自动改图；result 缺契约顶层字段 | 旧分支无 `--figure` 只复制原图 `partial`；result 只有 `artefacts` 无 `figure`/`labels_check` 顶层键 | `run_platform_contract` 读 plan 自动按框清背景 + Pillow 画文字层（`render_path=labels_plan_pillow`，记三条限制）；`result` 写契约顶层字段和 `labels_summary/render_path`；`contract_guard` 校验顶层字段 | 高风险 case5 双语一次跑通 `status=ok`、contract pass、两次 figure SHA 相同；缺 EN plan 负例 fail 且保留原图哈希 |
+| D34 | P1 | `base_figure` 含非目标 text 时 `shape_digest` 永远不等 | 旧 `shapes.canonical` 默认 font `""`，`base_figure` 输出 `Arial, sans-serif`，高风险 case4 首次 `structure/shape_digest fail` | `lib/shapes.py` text 默认字体与 base_figure 统一为 `Arial, sans-serif` | 高风险 case4 结构检查全过；篡改 SVG 填充后 `label_check` rc=1 且 shape_digest fail |
+| D35 | P2 | `scripts.plain()` 用正则去 `}` 会误删字面 `}`；受保护模式缺 `µ/μ`、`±` 科学计数等 | 代码审计与高风险 case1 设计 | `plain()` 改为按 parse run 拼回文本；扩展 `PROTECTED_PATTERNS` 覆盖 `[µμ]`、`±`、`×10...`、pH/°C/%/时间/单位等 | 高风险 case1 char changes 含 `°/×/µ/6`，SVG 无 `^{` 字面，`protected_tokens/scripts` pass |
+| D36 | P2 | `language_script` 对 en 未禁止 CJK，en 案例输出中文该不通过场景可能漏检 | 旧检查只要求 zh 有 CJK，en 无约束；负例改动前依赖语言集合 | 明确 zh 必须有 CJK、en 不能有 CJK；保留 `negative_wrong_language` 负例回归 | 自测三个负例全过；高风险错误语言负例 `language_script` fail、rc=1 |
+| D37 | P2 | CLI 结果已 `fail`/`coarse_fail` 时仍返回 rc=0 | 擦除位图负例首跑 `result.status=fail` 但 `run_case.py` rc=0 | `main()` 契约 pass 后，`result.status=fail` 或任一分维 `fail/coarse_fail` 返回 1 | 高风险 overflow、错误语言、擦除位图、缺语言 plan 负例 rc 均符合预期 |
+
+新增 `selftest/run_high_risk.py` 为包内第 50 个文本文件；全部 fixture（含 PNG）运行时在包外工作目录生成，不写入包内。
+
+## 第十轮最终复核返修（D38–D41，v1.1.5）
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D38 | P1 | `f2630-p4-long` 的 U3 `MAPs→MMPs` 无 CJK，rendered 与 expected 一致，却因 zh 必含 CJK 与固定字体栈误报 `language_script/font_family` | 最终复核报告 G04 节；旧 p4 `failures` 含两项，`status_matches_independent` 矛盾 | `label_check.py` 区分普通拉丁词与符号/数字/科学缩写；符号/数字不强制 CJK，字体栈与实际 layout 一致或共享符号栈；普通英文词仍要求 CJK | p4 重跑 `status=ok`、四维 pass、failures=[]；错误语言负例仍 fail；高风险 92 项断言全过 |
+| D39 | P1 | 位图 `labels_check/text_match` 误判：A 双语及 B 两探针出现 2/4 或 NCC 极低，独立像素核对却显示框外变化 0、行带数正确 | 最终复核位图探针（NCC 0.0902/0.4089）；根因是参考渲染按字符用 fallback 字体，渲染器按 run 含 CJK 选 Noto | `bitmap_check.py` 新增 `_needs_cjk`/`_run_font_path`，参考画布与逐字符模板复刻 png_writer 的 run 字体；模板绑定 run 字体并按 block_tops/line_height 裁行带；`run_case.py` 传入 `render_fonts` | 四个位图探针三次重跑 `text_match` 全 pass、`outside_changed_pixels=0`、OCR 核心 token 核对通过；位图 10^6 精确 OCR 留人工复核 |
+| D40 | P1 | 失败边界 `f263_h2_missing_1b5d`、`f2630-b1-missing-target`、`f2630-b2-duplicate-id` 缺 output_contract 必填 `labels`，契约不通过 | 最终复核缺陷并集关键错误 4；旧结果缺字段 | `run_case.py` 增 `_failure_code_for`/`_schema_default`，`run_failed` 按 output_contract 动态填 `labels=[]` 及全部必填字段、合法枚举、`failure_code`/`failure_details` 与契约回显 | 三个边界三次重跑 strict contract 均 ok；`failures` 含 `input_validation` + 明确 code |
+| D41 | P2 | 修复 D38 初版把任意无 CJK 的 zh 目标都视为符号，导致普通英文目标误放行，旧负例失败；同时单图/审计状态显示细节需与契约一致 | 本机首次 selftest/high_risk：`wrong_language` 未 fail，`negative_wrong_language` 未拦 | 增加普通拉丁词判定（如 Tumour/cell/in vivo），仅符号/数字/科学缩写豁免；保留语言集合精确匹配与负例 | `selftest/run_selftest.py` 三负例 pass；`run_high_risk.py` 92/92 pass；语言/栅格负例 pass |

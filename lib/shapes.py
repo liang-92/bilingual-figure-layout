@@ -55,7 +55,7 @@ def canonical(shape):
         out["y"] = _num(shape.get("y"))
         out["size"] = _num(shape.get("size"))
         out["content"] = str(shape.get("content", ""))
-        out["font_family"] = str(shape.get("font", shape.get("font_family", "")))
+        out["font_family"] = str(shape.get("font", shape.get("font_family", "Arial, sans-serif")))
 
     out["fill"] = str(shape.get("fill", "none")).upper()
     out["stroke"] = str(shape.get("stroke", "none")).upper()

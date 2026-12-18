@@ -17,6 +17,10 @@ def pt_to_px(pt, dpi):
     return round(float(pt) * dpi / 72.0, 2)
 
 
+CLOSING_STARTS = "°%‰℃，。、；：）」』】,.;:!?)]}"
+UNIT_STARTS = "µμ"
+
+
 def _tokenize_run(text):
     """Latin splits on spaces/hyphens, CJK splits per character."""
     tokens = []
@@ -38,63 +42,100 @@ def _tokenize_run(text):
 
 
 def _token_stream(runs):
-    stream = []
+    """Build atomic tokens: a super/subscript never splits from its base token."""
+    atoms = []
+    pending_scripts = []
     for run in runs:
-        if run["script"] != "normal":
-            stream.append({"text": run["text"], "script": run["script"]})
+        text = run.get("text", "")
+        if not text:
             continue
-        for token in _tokenize_run(run["text"]):
-            stream.append({"text": token, "script": "normal"})
+        if run["script"] != "normal":
+            if atoms:
+                atoms[-1]["runs"].append({"text": text, "script": run["script"]})
+            else:
+                pending_scripts.append({"text": text, "script": run["script"]})
+            continue
+        pieces = _tokenize_run(text)
+        for index, piece in enumerate(pieces):
+            atom = {"runs": [{"text": piece, "script": "normal"}]}
+            if pending_scripts and index == 0:
+                atom["runs"] = pending_scripts + atom["runs"]
+                pending_scripts = []
+            atoms.append(atom)
+    if pending_scripts:
+        atoms.append({"runs": pending_scripts})
 
     # Never start a line with a unit sign or a closing bracket, and never split a
     # number from its unit: "37" / "°C" must travel together.
     glued = []
-    for token in stream:
-        if glued and token["script"] == "normal" and glued[-1]["script"] == "normal":
-            first = token["text"][:1]
-            if first in "°%℃，。、；：）」』】":
-                glued[-1] = {"text": glued[-1]["text"] + token["text"], "script": "normal"}
-                continue
-        glued.append(token)
+    for atom in atoms:
+        first = atom["runs"][0]["text"][:1] if atom["runs"] else ""
+        if glued and first and (first in CLOSING_STARTS or first in UNIT_STARTS):
+            glued[-1]["runs"].extend(atom["runs"])
+        else:
+            glued.append(atom)
     return glued
 
 
-def _merge(line_tokens):
+def _flatten_atoms(atoms):
     merged = []
-    for token in line_tokens:
-        if merged and merged[-1]["script"] == token["script"]:
-            merged[-1]["text"] += token["text"]
-        else:
-            merged.append({"text": token["text"], "script": token["script"]})
+    for atom in atoms:
+        for run in atom["runs"]:
+            if not run["text"]:
+                continue
+            if merged and merged[-1]["script"] == run["script"]:
+                merged[-1]["text"] += run["text"]
+            else:
+                merged.append({"text": run["text"], "script": run["script"]})
     return merged
 
 
-def _line_width(line, size, safety):
-    return round(sum(textmetrics.text_width(token["text"], size, safety) for token in line), 3)
+def _runs_width(runs, size, safety, font_family=None):
+    total = 0.0
+    for run in runs:
+        factor = 0.72 if run["script"] in ("sup", "sub") else 1.0
+        total += textmetrics.measure_width(run["text"], size * factor, safety, font_family)
+    return round(total, 3)
 
 
-def wrap_runs(runs, size, max_width, max_lines, safety):
+def _atoms_width(atoms, size, safety, font_family=None):
+    total = 0.0
+    for atom in atoms:
+        total += _runs_width(atom["runs"], size, safety, font_family)
+    return round(total, 3)
+
+
+def _wrap_atoms(runs, size, max_width, max_lines, safety, font_family=None):
     stream = _token_stream(runs)
     lines = []
     current = []
-    for token in stream:
-        candidate = current + [token]
-        if _line_width(candidate, size, safety) <= max_width or not current:
-            if not current and _line_width(candidate, size, safety) > max_width:
+    for atom in stream:
+        candidate = current + [atom]
+        if _atoms_width(candidate, size, safety, font_family) <= max_width or not current:
+            if not current and _atoms_width(candidate, size, safety, font_family) > max_width:
                 return None
             current = candidate
             continue
+        if _atoms_width([atom], size, safety, font_family) > max_width:
+            return None
         lines.append(current)
         if len(lines) >= max_lines:
             return None
-        current = [token]
+        current = [atom]
     if current:
         lines.append(current)
     if len(lines) > max_lines:
         return None
-    if any(_line_width(line, size, safety) > max_width for line in lines):
+    if any(_atoms_width(line, size, safety, font_family) > max_width + 1e-6 for line in lines):
         return None
-    return [_merge(line) for line in lines]
+    return lines
+
+
+def wrap_runs(runs, size, max_width, max_lines, safety, font_family=None):
+    atoms_lines = _wrap_atoms(runs, size, max_width, max_lines, safety, font_family)
+    if atoms_lines is None:
+        return None
+    return [_flatten_atoms(line) for line in atoms_lines]
 
 
 def _font_for(text, typography):
@@ -105,17 +146,22 @@ def _font_for(text, typography):
     )
 
 
-def _try_size(language_text, box, size, typography, max_lines):
+def _font_stack_for(text, typography):
+    has_cjk = any(textmetrics.is_cjk(ch) for ch in scripts.plain(text))
+    return list(typography["font_family_zh" if has_cjk else "font_family_en"])
+
+
+def _try_size(language_text, box, size, typography, max_lines, font_family):
     inner_w = box[2] - 2 * typography["padding_px"]
     runs = scripts.parse(language_text)
-    lines = wrap_runs(
+    return wrap_runs(
         runs,
         size,
         inner_w,
         max_lines,
         typography["text_width_safety"],
+        font_family,
     )
-    return lines
 
 
 def _height_of(lines, size, ratio):
@@ -133,6 +179,10 @@ def solve_label(label_entry, typography):
     max_lines = typography["max_lines"]
     ladder = [pt_to_px(pt, typography["dpi"]) for pt in typography["font_size_ladder_pt"]]
     min_size = pt_to_px(typography["min_font_size_pt"], typography["dpi"])
+    font_stacks = {
+        language: _font_stack_for(label_entry["languages"][language]["target"], typography)
+        for language in languages
+    }
 
     # A separate single-line probe records whether the largest rung could have
     # been used without wrapping.  It does not change the chosen size; it makes
@@ -142,7 +192,7 @@ def solve_label(label_entry, typography):
     base_size = ladder[0]
     for language in languages:
         text = label_entry["languages"][language]["target"]
-        lines = wrap_runs(scripts.parse(text), base_size, inner_w, 1, safety)
+        lines = _try_size(text, box, base_size, typography, 1, font_stacks[language])
         fit_lines[language] = lines
         if lines is None:
             fit_ok = False
@@ -172,7 +222,7 @@ def solve_label(label_entry, typography):
         ok = True
         for language in languages:
             text = label_entry["languages"][language]["target"]
-            lines = _try_size(text, box, size, typography, max_lines)
+            lines = _try_size(text, box, size, typography, max_lines, font_stacks[language])
             if lines is None:
                 ok = False
                 attempt_log.append({"size_px": size, "language": language, "fits": False})
@@ -198,9 +248,14 @@ def solve_label(label_entry, typography):
         fits = {}
         for language in languages:
             text = label_entry["languages"][language]["target"]
-            lines = wrap_runs(scripts.parse(text), size, inner_w, floor_lines, safety) or [
-                [{"text": scripts.plain(text), "script": "normal"}]
-            ]
+            lines = wrap_runs(
+                scripts.parse(text),
+                size,
+                inner_w,
+                floor_lines,
+                safety,
+                font_stacks[language],
+            ) or [[{"text": scripts.plain(text), "script": "normal"}]]
             fits[language] = lines
         total_h = sum(_height_of(fits[language], size, ratio) for language in languages)
         chosen = {"size": size, "lines": fits, "total_h": round(total_h, 3)}
@@ -233,9 +288,14 @@ def solve_label(label_entry, typography):
         block["bottom"] = round(block["top"] + block["height"], 3)
 
     widest = 0.0
+    measured_widths = {}
     for block in blocks:
+        widths = []
         for line in block["lines"]:
-            widest = max(widest, _line_width(line, block["size_px"], safety))
+            line_width = _runs_width(line, block["size_px"], safety, font_stacks[block["language"]])
+            widths.append(round(line_width, 2))
+            widest = max(widest, line_width)
+        measured_widths[block["language"]] = widths
 
     anchor = label_entry.get("anchor", "left")
     text_x = box[0] + typography["padding_px"]
@@ -340,6 +400,12 @@ def solve_label(label_entry, typography):
         "font_family": {block["language"]: block["font"] for block in blocks},
         "anchor": anchor,
         "text_bbox": bbox,
+        "inner_width": round(inner_w, 2),
+        "measured_widths": measured_widths,
+        "metrics_backend": {
+            block["language"]: textmetrics.describe_stack(font_stacks[block["language"]])
+            for block in blocks
+        },
         "size_attempts": attempt_log,
         "fit_test": fit_test,
         "strategy": strategy,

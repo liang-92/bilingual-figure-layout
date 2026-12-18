@@ -30,11 +30,13 @@ python label_check.py --case CASE --out OUT [--report PATH]
 ## run_case.py
 
 ```
-python run_case.py --case CASE --out OUT [--no-png] [--base-image BASE.png]
+python run_case.py --case CASE --out OUT [--no-png] [--base-image BASE.png] [--figure FIGURE.png] [--plan labels_plan.json]
 ```
 
 五维 `dimensions`：`text_accuracy` / `language_version` / `layout_readability` / `structure_preserved` /
-`delivery_compliance`。写完 `result.json` 立刻跑契约校验；退出码 0 全过、1 有维度失败、5 契约不合法。
+`delivery_compliance`。写完 `result.json` 立刻跑契约校验；退出码 0 全过（`ok`）、1 结果或任一分维为 `fail`/`coarse_fail`、5 契约不合法。
+organizer-local 位图案例有 `labels_plan.json` 且没有 `--figure` 时自动按 plan 清框合成文字层（`render_path=labels_plan_pillow`）；
+`--figure` 用于封存外部编辑图；`--plan` 可显式指定 plan 路径。
 
 ## contract_guard.py
 
@@ -44,7 +46,8 @@ python contract_guard.py --emit-contract
 ```
 
 契约优先取 `case.json.output_contract.required_fields`，缺失时用包内默认五键契约（`case_id`、`labels`、
-`dimensions`、`limits` + 五个维度子键）。支持嵌套对象与列表元素类型。
+`dimensions`、`limits` + 五个维度子键）。支持嵌套对象与列表元素类型。对 organizer-local 的 path 描述符
+（如 `figure`、`labels_check`），同时检查 `result.<key>` 顶层字段等于描述符值、`result.artefacts.<key>` 存在且输出文件存在。
 
 ## compliance_check.py
 
@@ -107,6 +110,17 @@ python selftest/run_raster_negative.py
 
 ```bash
 python run_case.py --case case.json --out /app/output --base-image base.png
+python run_case.py --case case.json --out /app/output --plan labels_plan.json
+python run_case.py --case case.json --out /app/output --figure figure.png --plan labels_plan.json
 ```
 
-`result.json` 的 `status` 只用 `ok`/`partial`/`fail`：交付完整且无硬失败为 `ok`，粗检写 `confidence=coarse`；缺件为 `partial`；硬失败为 `fail`。细节在 `status_detail`。
+`result.json` 的 `status` 只用 `ok`/`partial`/`fail`：交付完整且无硬失败为 `ok`，粗检写 `confidence=coarse`；缺件或无 plan 的原图复制为 `partial`；硬失败为 `fail`。细节在 `status_detail`。
+
+### 五类高风险回归
+
+```bash
+python selftest/run_high_risk.py --work <包外目录> --report <包外报告.json>
+```
+
+覆盖科学符号/上下标/单位逐字符、长标签换行与字号防溢出、zh/en/bilingual 严格输出、非目标图形与箭头保真、
+位图一次跑通与 result.json 契约字段五类正反例；所有 fixture 运行时生成，不落包内二进制。
