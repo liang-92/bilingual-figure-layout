@@ -142,3 +142,11 @@
 | D39 | P1 | 位图 `labels_check/text_match` 误判：A 双语及 B 两探针出现 2/4 或 NCC 极低，独立像素核对却显示框外变化 0、行带数正确 | 最终复核位图探针（NCC 0.0902/0.4089）；根因是参考渲染按字符用 fallback 字体，渲染器按 run 含 CJK 选 Noto | `bitmap_check.py` 新增 `_needs_cjk`/`_run_font_path`，参考画布与逐字符模板复刻 png_writer 的 run 字体；模板绑定 run 字体并按 block_tops/line_height 裁行带；`run_case.py` 传入 `render_fonts` | 四个位图探针三次重跑 `text_match` 全 pass、`outside_changed_pixels=0`、OCR 核心 token 核对通过；位图 10^6 精确 OCR 留人工复核 |
 | D40 | P1 | 失败边界 `f263_h2_missing_1b5d`、`f2630-b1-missing-target`、`f2630-b2-duplicate-id` 缺 output_contract 必填 `labels`，契约不通过 | 最终复核缺陷并集关键错误 4；旧结果缺字段 | `run_case.py` 增 `_failure_code_for`/`_schema_default`，`run_failed` 按 output_contract 动态填 `labels=[]` 及全部必填字段、合法枚举、`failure_code`/`failure_details` 与契约回显 | 三个边界三次重跑 strict contract 均 ok；`failures` 含 `input_validation` + 明确 code |
 | D41 | P2 | 修复 D38 初版把任意无 CJK 的 zh 目标都视为符号，导致普通英文目标误放行，旧负例失败；同时单图/审计状态显示细节需与契约一致 | 本机首次 selftest/high_risk：`wrong_language` 未 fail，`negative_wrong_language` 未拦 | 增加普通拉丁词判定（如 Tumour/cell/in vivo），仅符号/数字/科学缩写豁免；保留语言集合精确匹配与负例 | `selftest/run_selftest.py` 三负例 pass；`run_high_risk.py` 92/92 pass；语言/栅格负例 pass |
+
+## 第十一轮返修（D42–D44，v1.1.6）
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D42 | P2 | `SKILL.md` 7996 字节超过 7500 字节上限 | `wc -c SKILL.md` = 7996 | 位图 `text_match`/掩膜阈值、平台位图细则、字体回退与极小字号、第七类回归门迁到 `USAGE.md`，SKILL 留要点与引用；文件数保持 50 | `wc -c SKILL.md` = 7211；`compliance_check.py` frontmatter 合法 |
+| D43 | P1 | 字体回退、极小字号溢出、10^6、±SD、单位混合、纯符号 zh、普通英文 zh 负例未纳入包内高风险回归门，仅零散存在于 case1/case2 | `run_high_risk.py` 只有五类 section；grep 仅见零星断言 | 新增 `case6_regressions` 七组 46 项断言（运行时生成 fixture），注册进 `main()` | 6 节 138 项断言全过；原五类 92 项逐项不变 |
+| D44 | P1 | 位图证据只有 6.8–11.2 KB 的合成小图，无高仿真大图、无独立于 `bitmap_check` 的像素几何复核 | 评测共享案例位图探针 `original.png` 6843–11227 B | 包外 runner 构造非官方高仿真 1600×1200、1.18 MB 原图（渐变+噪声、2× 超采样抗锯齿图形、6 个旧文字框），3 次正例 + 字体回退变体 + 3 个负例，独立 numpy 重算掩膜外最大通道差/SSIM/框内墨迹与行带 | 正例 `ok`、`max_abs_diff=0`、`ssim=1.0`、`outside_changed=0`，独立结果与 `labels_check.json` 逐项相等；负例 3 类各 3 次 `fail`（rc=1） |

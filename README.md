@@ -148,3 +148,12 @@ python contract_guard.py --case /input/case.json --result /app/output/result.jso
 按最终复核报告修复 G04：纯符号 zh 目标不再因无 CJK 误报（普通英文词仍失败）；位图 text_match 参考模板
 复刻渲染器 run 级字体选择并绑定 layout 行带；失败边界按 output_contract 补齐 `labels=[]` 等必填字段。
 主路径 SVG 矢量文字、layout_report、label_audit、四级降级与状态枚举不变。
+
+## 第十轮返修（v1.1.6）
+
+- `SKILL.md` 压到 7211 字节（≤7500），位图/字体/回归门细则迁至 `USAGE.md`；文件数保持 50。
+- `selftest/run_high_risk.py` 新增 `case6_regressions`：字体回退、极小字号溢出、10^6、±SD、单位混合、
+  纯符号 zh 正例、普通英文 zh 负例，共 7 组 46 项；原五类 92 项不变（合计 138 项全过）。
+- 高仿真位图（非官方合成 1600×1200、1.18 MB）3 次正例 + 字体回退变体 + 3 个负例（各 3 次）通过，
+  独立 numpy 像素几何核对与 `labels_check.json` 一致（框外 max diff 0、SSIM 1.0）。
+- 运行时代码零改动；16 个共享案例 × 3 回归与 compliance 见外部证据目录。

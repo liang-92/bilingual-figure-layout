@@ -906,6 +906,375 @@ def case5_bitmap(work_root):
     }
 
 
+def _reg_section(case_id, payload, ctx, assertions, extra=None):
+    result = ctx["result"]
+    section = {
+        "case_id": case_id,
+        "input": payload,
+        "command": ctx["run"]["command"],
+        "rc": ctx["run"]["rc"],
+        "stdout": ctx["run"]["stdout"][-4000:],
+        "stderr": ctx["run"]["stderr"][-4000:],
+        "output": {
+            "status": result.get("status"),
+            "status_detail": result.get("status_detail"),
+            "limits": result.get("limits"),
+            "metrics_backends": (result.get("environment") or {}).get("metrics_backends"),
+            "dimensions": {k: v.get("status") for k, v in (result.get("dimensions") or {}).items()},
+        },
+        "assertions": assertions,
+    }
+    if extra:
+        section["output"].update(extra)
+    return section
+
+
+def case6_regressions(work_root):
+    """Seventh gate: one positive/negative pair per previously untested rule.
+
+    1. font_fallback: first declared families are missing -> metrics and renderer
+       fall back to the next family of the stack, the declared stack stays intact;
+    2. tiny_font_overflow: a box too small even at the smallest ladder size fails
+       with label_at_min_size and layout_overflow_requires_human, exit code 1;
+    3. ten_power_six: 1x10^6 -> superscript tspan carrying the 6, never "^{";
+    4. pm_sd: "5.2 ± 0.3", "mean ± SD", "n = 3" survive verbatim;
+    5. unit_mixing: mg/mL, µM, °C, h case and micro sign are restored verbatim;
+    6. pure_symbol_zh: a zh target made only of symbols/numeric/scientific
+       abbreviations is allowed (symbolic_or_numeric_target);
+    7. prose_english_zh_negative: a zh target written as ordinary English fails
+       language_script with ordinary_latin_words_require_cjk and exit code 1.
+    """
+    sections = {}
+
+    # 1. font fallback -------------------------------------------------------
+    fallback_payload = vector_case(
+        "g04-reg-font-fallback",
+        "en",
+        [{
+            "label_id": "L1",
+            "panel_id": "a",
+            "box": [60, 180, 600, 110],
+            "original": "Tumor cell 37 C",
+            "target_en": "Tumour cell 37 °C",
+            "defect_type": "font_fallback",
+        }],
+    )
+    fallback_payload["typography"] = {
+        "font_family_en": ["Missing Figure Grotesk", "Noto Sans CJK SC", "sans-serif"],
+        "font_family_zh": ["Missing Han Sans", "Noto Sans CJK SC", "sans-serif"],
+    }
+    ctx = run_vector(work_root, "case6_font_fallback", fallback_payload)
+    result, label_check, svg = ctx["result"], ctx["label_check"], ctx["svg"]
+    metrics = (result.get("environment") or {}).get("metrics_backends") or {}
+    en_stack = metrics.get("en") or {}
+    zh_stack = metrics.get("zh") or {}
+    checks = list(iter_checks(label_check))
+    fallback_assertions = [
+        make_assertion("fallback_command_rc_0", ctx["run"]["rc"] == 0, ctx["run"]["command"]),
+        make_assertion("fallback_result_status_ok", result.get("status") == "ok", result.get("status_detail")),
+        make_assertion("fallback_label_check_pass", label_check.get("status") == "pass"),
+        make_assertion(
+            "fallback_en_backend_freetype_fallback_font",
+            str(en_stack.get("backend", "")).startswith("freetype:") and str(en_stack.get("path", "")).endswith("NotoSansCJK-Regular.ttc"),
+            en_stack,
+        ),
+        make_assertion(
+            "fallback_zh_backend_freetype_fallback_font",
+            str(zh_stack.get("backend", "")).startswith("freetype:") and str(zh_stack.get("path", "")).endswith("NotoSansCJK-Regular.ttc"),
+            zh_stack,
+        ),
+        make_assertion(
+            "fallback_declared_stack_recorded_verbatim",
+            en_stack.get("font_family") == fallback_payload["typography"]["font_family_en"]
+            and zh_stack.get("font_family") == fallback_payload["typography"]["font_family_zh"],
+            {"en": en_stack.get("font_family"), "zh": zh_stack.get("font_family")},
+        ),
+        make_assertion(
+            "fallback_svg_keeps_declared_stack",
+            "Missing Figure Grotesk" in svg and "Noto Sans CJK SC" in svg and "&apos;Missing Figure Grotesk&apos;" in svg,
+        ),
+        make_assertion(
+            "fallback_font_family_check_pass",
+            status_of(checks, lambda c: c.get("name") == "font_family") == "pass",
+        ),
+        make_assertion(
+            "fallback_glyphs_pass",
+            status_of(checks, lambda c: c.get("name") == "glyphs") == "pass",
+        ),
+    ]
+    sections["font_fallback"] = _reg_section(
+        "g04-reg-font-fallback", fallback_payload, ctx, fallback_assertions,
+        {"metrics_backends": metrics},
+    )
+
+    # 2. tiny box overflow ---------------------------------------------------
+    tiny_payload = vector_case(
+        "g04-reg-tiny-overflow",
+        "zh",
+        [{
+            "label_id": "L1",
+            "panel_id": "a",
+            "box": [60, 180, 30, 12],
+            "original": "旧标签",
+            "target_zh": "肿瘤细胞 37 °C",
+            "defect_type": "tiny_box_overflow",
+        }],
+    )
+    ctx = run_vector(work_root, "case6_tiny_overflow", tiny_payload)
+    result, label_check = ctx["result"], ctx["label_check"]
+    limits = result.get("limits") or []
+    layout_checks = find_checks(label_check, lambda c: "inside_box" in str(c.get("name", "")) or c.get("name") == "layout/overflow_free")
+    layout_report = read_json(ctx["out_dir"] / "layout_report.json") if (ctx["out_dir"] / "layout_report.json").is_file() else {}
+    tiny_assertions = [
+        make_assertion("tiny_overflow_rc_1", ctx["run"]["rc"] == 1, ctx["run"]["rc"]),
+        make_assertion("tiny_overflow_result_fail", result.get("status") == "fail", result.get("status")),
+        make_assertion(
+            "tiny_overflow_min_size_limit",
+            any(str(item).startswith("label_at_min_size:") for item in limits) and "layout_overflow_requires_human" in limits,
+            limits,
+        ),
+        make_assertion(
+            "tiny_overflow_layout_report_overflow",
+            (layout_report.get("summary") or {}).get("n_overflow", 0) >= 1
+            and (layout_report.get("summary") or {}).get("n_requires_human", 0) >= 1,
+            layout_report.get("summary"),
+        ),
+        make_assertion(
+            "tiny_overflow_checks_failed",
+            bool(layout_checks) and all(str(c.get("status")).startswith("fail") for c in layout_checks),
+            layout_checks,
+        ),
+        make_assertion("tiny_overflow_label_check_fail", label_check.get("status") == "fail", label_check.get("status")),
+    ]
+    sections["tiny_font_overflow"] = _reg_section(
+        "g04-reg-tiny-overflow", tiny_payload, ctx, tiny_assertions,
+        {"layout_summary": layout_report.get("summary"), "layout_checks": layout_checks},
+    )
+
+    # 3. 10^6 superscript ----------------------------------------------------
+    pow_payload = vector_case(
+        "g04-reg-ten-power-six",
+        "en",
+        [{
+            "label_id": "L1",
+            "panel_id": "a",
+            "box": [60, 180, 600, 110],
+            "original": "Cell count 1x106 cells/mL",
+            "target_en": "Cell count 1×10^{6} cells/mL",
+            "defect_type": "superscript",
+        }],
+    )
+    ctx = run_vector(work_root, "case6_ten_power_six", pow_payload)
+    result, label_check, svg = ctx["result"], ctx["label_check"], ctx["svg"]
+    checks = list(iter_checks(label_check))
+    pow_assertions = [
+        make_assertion("ten_power_rc_0", ctx["run"]["rc"] == 0, ctx["run"]["command"]),
+        make_assertion("ten_power_result_status_ok", result.get("status") == "ok", result.get("status_detail")),
+        make_assertion("ten_power_label_check_pass", label_check.get("status") == "pass"),
+        make_assertion("ten_power_svg_sup_tspan", '<tspan data-script="sup"' in svg and ">6</tspan>" in svg),
+        make_assertion("ten_power_no_markup_literal", "^{" not in svg and "}" not in svg),
+        make_assertion(
+            "ten_power_fixed_symbols_in_svg",
+            "×" in svg and "10" in svg and "cells/mL" in svg,
+        ),
+        make_assertion(
+            "ten_power_text_checks_pass",
+            status_of(checks, lambda c: c.get("name") in ("exact_text", "scripts", "numbers", "protected_tokens", "glyphs")) == "pass",
+        ),
+    ]
+    sections["ten_power_six"] = _reg_section("g04-reg-ten-power-six", pow_payload, ctx, pow_assertions)
+
+    # 4. ± SD ---------------------------------------------------------------
+    sd_payload = vector_case(
+        "g04-reg-pm-sd",
+        "en",
+        [{
+            "label_id": "L1",
+            "panel_id": "a",
+            "box": [60, 180, 600, 110],
+            "original": "Viability 5.2 +- 0.3 (mean +- SD, n = 3)",
+            "target_en": "Viability 5.2 ± 0.3 (mean ± SD, n = 3)",
+            "defect_type": "qualifier_symbol",
+        }],
+    )
+    ctx = run_vector(work_root, "case6_pm_sd", sd_payload)
+    result, label_check, svg = ctx["result"], ctx["label_check"], ctx["svg"]
+    checks = list(iter_checks(label_check))
+    protected_checks = find_checks(label_check, lambda c: c.get("name") == "protected_tokens")
+    protected_expected = sorted({token for c in protected_checks for token in (c.get("expected") or [])})
+    sd_assertions = [
+        make_assertion("pm_sd_rc_0", ctx["run"]["rc"] == 0, ctx["run"]["command"]),
+        make_assertion("pm_sd_result_status_ok", result.get("status") == "ok", result.get("status_detail")),
+        make_assertion("pm_sd_label_check_pass", label_check.get("status") == "pass"),
+        make_assertion(
+            "pm_sd_protected_tokens",
+            all(token in protected_expected for token in ("5.2 ± 0.3", "mean ± SD", "n = 3")),
+            protected_expected,
+        ),
+        make_assertion(
+            "pm_sd_svg_keeps_qualifiers",
+            all(token in svg for token in ("5.2 ± 0.3", "mean ± SD", "n = 3")),
+        ),
+        make_assertion(
+            "pm_sd_text_checks_pass",
+            status_of(checks, lambda c: c.get("name") in ("exact_text", "scripts", "numbers", "protected_tokens", "glyphs")) == "pass",
+        ),
+    ]
+    sections["pm_sd"] = _reg_section("g04-reg-pm-sd", sd_payload, ctx, sd_assertions,
+                                     {"protected_expected": protected_expected})
+
+    # 5. unit mixing ---------------------------------------------------------
+    unit_payload = vector_case(
+        "g04-reg-unit-mixing",
+        "en",
+        [{
+            "label_id": "L1",
+            "panel_id": "a",
+            "box": [60, 180, 600, 110],
+            "original": "Dose 5 mg/ml, 10 uM, 37 C, 24 hr, 2 mM",
+            "target_en": "Dose 5 mg/mL, 10 µM, 37 °C, 24 h, 2 mM",
+            "defect_type": "unit_case_micro_sign",
+        }],
+    )
+    ctx = run_vector(work_root, "case6_unit_mixing", unit_payload)
+    result, label_check, svg = ctx["result"], ctx["label_check"], ctx["svg"]
+    checks = list(iter_checks(label_check))
+    protected_checks = find_checks(label_check, lambda c: c.get("name") == "protected_tokens")
+    protected_expected = sorted({token for c in protected_checks for token in (c.get("expected") or [])})
+    unit_assertions = [
+        make_assertion("unit_mix_rc_0", ctx["run"]["rc"] == 0, ctx["run"]["command"]),
+        make_assertion("unit_mix_result_status_ok", result.get("status") == "ok", result.get("status_detail")),
+        make_assertion("unit_mix_label_check_pass", label_check.get("status") == "pass"),
+        make_assertion(
+            "unit_mix_protected_tokens",
+            all(token in protected_expected for token in ("5 mg", "10 µM", "37 °C", "24 h", "2 mM")),
+            protected_expected,
+        ),
+        make_assertion(
+            "unit_mix_svg_units_restored",
+            all(token in svg for token in ("5 mg/mL", "10 µM", "37 °C", "24 h", "2 mM")),
+        ),
+        make_assertion(
+            "unit_mix_wrong_units_absent",
+            all(token not in svg for token in ("mg/ml", "uM", "37 C", "24 hr")),
+        ),
+        make_assertion(
+            "unit_mix_text_checks_pass",
+            status_of(checks, lambda c: c.get("name") in ("exact_text", "scripts", "numbers", "protected_tokens", "glyphs")) == "pass",
+        ),
+    ]
+    sections["unit_mixing"] = _reg_section("g04-reg-unit-mixing", unit_payload, ctx, unit_assertions,
+                                           {"protected_expected": protected_expected})
+
+    # 6. pure symbol zh (allowed) -------------------------------------------
+    symbol_payload = vector_case(
+        "g04-reg-pure-symbol-zh",
+        "zh",
+        [{
+            "label_id": "L1",
+            "panel_id": "a",
+            "box": [60, 180, 600, 110],
+            "original": "old 10 6/mL 37 C +- 0.2 pH 7.4",
+            "target_zh": "10^{6}/mL, 37 °C ± 0.2, pH 7.4",
+            "defect_type": "symbolic_target",
+        }],
+    )
+    ctx = run_vector(work_root, "case6_pure_symbol_zh", symbol_payload)
+    result, label_check, svg = ctx["result"], ctx["label_check"], ctx["svg"]
+    checks = list(iter_checks(label_check))
+    script_checks = find_checks(label_check, lambda c: c.get("name") == "language_script")
+    font_checks = find_checks(label_check, lambda c: c.get("name") == "font_family")
+    script_rule = None
+    for check in script_checks:
+        actual = check.get("actual")
+        if isinstance(actual, dict):
+            script_rule = actual.get("rule")
+    font_rule = None
+    for check in font_checks:
+        detail = check.get("detail")
+        if isinstance(detail, dict):
+            font_rule = detail.get("rule")
+    symbol_assertions = [
+        make_assertion("pure_symbol_zh_rc_0", ctx["run"]["rc"] == 0, ctx["run"]["command"]),
+        make_assertion("pure_symbol_zh_result_ok", result.get("status") == "ok", result.get("status_detail")),
+        make_assertion("pure_symbol_zh_label_check_pass", label_check.get("status") == "pass"),
+        make_assertion(
+            "pure_symbol_zh_language_script_rule",
+            status_of(checks, lambda c: c.get("name") == "language_script") == "pass"
+            and script_rule in ("symbolic_or_numeric_target", "symbolic_target_cjk_optional"),
+            {"rule": script_rule, "checks": script_checks},
+        ),
+        make_assertion(
+            "pure_symbol_zh_font_rule",
+            font_rule == "symbolic_target_allows_shared_symbol_font_stack",
+            {"rule": font_rule},
+        ),
+        make_assertion(
+            "pure_symbol_zh_language_set_exact",
+            status_of(checks, lambda c: c.get("name") in ("languages/label:L1", "languages/case")) == "pass",
+        ),
+    ]
+    sections["pure_symbol_zh"] = _reg_section("g04-reg-pure-symbol-zh", symbol_payload, ctx, symbol_assertions,
+                                              {"language_script_rule": script_rule, "font_rule": font_rule})
+
+    # 7. prose English zh (negative) ----------------------------------------
+    prose_payload = vector_case(
+        "g04-reg-prose-english-zh",
+        "zh",
+        [{
+            "label_id": "L1",
+            "panel_id": "a",
+            "box": [60, 180, 600, 110],
+            "original": "Tumor cell 37 C",
+            "target_zh": "Tumour cell 37 °C",
+            "defect_type": "wrong_language",
+        }],
+    )
+    ctx = run_vector(work_root, "case6_prose_english_zh", prose_payload)
+    result, label_check = ctx["result"], ctx["label_check"]
+    checks = list(iter_checks(label_check))
+    script_checks = find_checks(label_check, lambda c: c.get("name") == "language_script")
+    prose_rule = None
+    for check in script_checks:
+        actual = check.get("actual")
+        if isinstance(actual, dict):
+            prose_rule = actual.get("rule")
+    prose_assertions = [
+        make_assertion("prose_zh_rc_1", ctx["run"]["rc"] == 1, ctx["run"]["rc"]),
+        make_assertion("prose_zh_result_fail", result.get("status") == "fail", result.get("status")),
+        make_assertion("prose_zh_label_check_fail", label_check.get("status") == "fail", label_check.get("status")),
+        make_assertion(
+            "prose_zh_language_script_fails",
+            status_of(checks, lambda c: c.get("name") == "language_script") == "fail"
+            and prose_rule == "ordinary_latin_words_require_cjk",
+            {"rule": prose_rule, "checks": script_checks},
+        ),
+        make_assertion(
+            "prose_zh_failure_in_result",
+            "language" in [str(item).split(":")[0] for item in (result.get("failures") or [])]
+            or status_of(checks, lambda c: c.get("name") == "language_script") == "fail",
+            result.get("failures"),
+        ),
+    ]
+    sections["prose_english_zh_negative"] = _reg_section("g04-reg-prose-english-zh", prose_payload, ctx, prose_assertions,
+                                                         {"language_script_rule": prose_rule})
+
+    passed_all = all(
+        assertion["status"] == "pass"
+        for section in sections.values()
+        for assertion in section["assertions"]
+    )
+    return {
+        "case_id": "g04-reg-gate",
+        "command": "in-process run_case.py x 7 fixtures",
+        "rc": 0 if passed_all else 1,
+        "stdout": "",
+        "stderr": "",
+        "groups": sections,
+        "output": {name: section["output"] for name, section in sections.items()},
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run G04 high-risk regression cases")
     parser.add_argument("--work", default=None, help="directory for generated inputs and outputs (kept on disk)")
@@ -927,6 +1296,7 @@ def main(argv=None):
         ("case3_language_versions", case3_language_versions),
         ("case4_structure", case4_structure),
         ("case5_bitmap", case5_bitmap),
+        ("case6_regressions", case6_regressions),
     ):
         try:
             section = func(work_root)
@@ -948,7 +1318,7 @@ def main(argv=None):
                     stack.extend(item)
     passed = not failures
     report = {
-        "suite": "G04 high-risk five-class regression",
+        "suite": "G04 high-risk five-class + regression gate (v1.1.6)",
         "package": "figure-label-bilingual",
         "work_root": str(work_root),
         "summary": {

@@ -25,7 +25,7 @@ description: 按给定正确文字或中英对照表修正科研图标签，完�
 
 上下标用 `^{...}` / `_{...}` 标注，例如 `10^{6} cells/mL`、`F_{1}`。
 
-平台 G04-R01～R04 为 organizer-local 位图结构（manifest 推断）：`input_files[]` 指 `original.png`，`output_contract` 要 `figure.png` 与 `labels_check.json`，无 `labels[]`/`language_version`/`canvas`。先读 `/input/task.md` 与原图，在 `/app/work/labels_plan.json` 写 `language_version` 及每标签 `label_id`、`box`、`original`、目标语言 `target`（或双语 `target_zh`+`target_en`）。`run_case.py` 发现 plan 会按框清背景、用 Pillow 合成文字层并逐语言核对；全通过写 `status=ok`，记 `bitmap_text_erasure_is_rect_patch` 等限制。外部改图用 `--figure` 封存；无 plan 只复制原图 `partial`，缺必需语言或核对失败写 `fail`，不伪造完成。
+平台 G04-R01～R04 为位图题：输入 `original.png`，要 `figure.png` 与 `labels_check.json`。先读 task 与原图，在 `/app/work/labels_plan.json` 写语言版本与每标签 `label_id`/`box`/`original`/`target`（双语 `target_zh`+`target_en`）；`run_case.py` 按框清背景、Pillow 合成文字层并粗检；外部改图用 `--figure` 封存，无 plan 只复制原图 `partial`；细则见 USAGE.md。
 
 ## 步骤
 
@@ -39,7 +39,7 @@ description: 按给定正确文字或中英对照表修正科研图标签，完�
 8. 独立栅格回读：`python raster_check.py --case case.json --out /app/output`，后端按 `resvg -> rsvg-convert -> resvg-py -> cairosvg` 探测，不调 Edge、不依赖本机字体；按语言块裁剪，与 Pillow 参考画布比墨迹、宽度、面积、上标抬升。
 9. 写 `result.json` 并跑 `contract_guard.py`。顶层只用 `ok`/`partial`/`fail`：交付完整 `ok`、缺件 `partial`、硬失败 `fail`；位图四维写 `coarse_pass/coarse_fail`，细节写 `status_detail` 与 `confidence`。`result.json` 还需写出 `output_contract` 描述符对应的顶层字段（如 `figure`、`labels_check`）。
 
-位图 `labels_check.json.text_match`：同一字体栈渲染目标串，按案例要求语言逐语言核对（双语分语言行，多行按 `block_top/line_height` 分带），NCC 整串 ≥0.85、逐字格 ≥0.55，上标单独建格。`environment.metrics_backends` 记录 `zh`/`en` 实际度量后端。非目标区用 `max(8, 0.20*font_size_px)` 外扩掩膜后逐像素比对；粗检不冒充 OCR。
+位图 `labels_check.json.text_match` 用模板 NCC（整串 ≥0.85、逐字格 ≥0.55）粗检，非目标区外扩掩膜逐像素比对（差 ≤3/255、SSIM ≥0.995），阈值与字段见 USAGE.md「位图输入细则」；粗检不冒充 OCR。
 
 ## 输出
 
@@ -55,12 +55,9 @@ description: 按给定正确文字或中英对照表修正科研图标签，完�
 - 语言判定：只按“存在汉字且存在不少于两个字母的拉丁词”判双语；`mL`、`SD`、`pH` 等单位/缩写不算英文词，不用汉字占比阈值。科学标记可保留，严格语言集以 `label_check` 为准。
 - 双语长度差异：两侧同字号，按较长一侧定档，另一侧垂直居中（`layout_params.block_tops` 可核）。
 - 图形被整体重画：base 是复制不是重绘；`shape_digest` 不等即失败并停止交付。
-- 字体不支持中文：按 `font_family_zh` 回退链逐级降级并报告实际字体；无中文字体写 `cjk_font_missing`。
-- 位图输入：矩形擦除旧文字是近似，记 `bitmap_text_erasure_is_rect_patch` 等限制；结构用掩膜外最大通道差（3/255）与 8×8 分块 SSIM（0.995）；语言、排版、模板 NCC 均为粗检，标 `coarse_pass/coarse_fail`。没有 plan 时只复制原图 `partial`，不写完成。
+- 字体不支持中文：按 `font_family_zh` 回退链逐级降级并报告实际字体；无中文字体写 `cjk_font_missing`。极小字号仍溢出写 `label_at_min_size:<id>` 与 `layout_overflow_requires_human`（见 USAGE.md）。
+- 位图输入：矩形擦除旧文字是近似，记 `bitmap_text_erasure_is_rect_patch` 等限制；结构、语言、排版、模板 NCC 均为粗检，标 `coarse_pass/coarse_fail`。没有 plan 时只复制原图 `partial`，不写完成。
 
 ## 自查
 
-1. `python selftest/run_selftest.py`：4 案例 × 3 轮 + 3 个负例（缺译文、零宽框、中文位放英文），核对 `label_audit.json`、`layout_report.json`、SVG 坐标回读与四级轨迹，必须 `deterministic=true`、`status=pass`。另跑 `python selftest/run_high_risk.py --work <包外目录> --report <包外报告>`：五类高风险正反例共 92 项断言。
-2. `python baseline_compare.py --case ...`：naive 对照（逐词直译丢限定语 + 固定 10pt 不换行），五项指标各记差值或 `no_difference_reason`；报告写包外。
-3. `python compliance_check.py --package .`：文件数、体积、二进制、符号链接、凭证、frontmatter 八项全过。
-4. 人工只看 PNG 预览有没有肉眼可见压字；其余以 `label_check.json` 的 expected/actual 为准。
+1. `python selftest/run_selftest.py`：4 案例 × 3 轮 + 3 个负例，核对 `label_audit.json`、`layout_report.json`、SVG 坐标回读与四级轨迹，须 `deterministic=true`、`status=pass`。另跑 `python selftest/run_high_risk.py --work <包外目录> --report <包外报告>`：五类 92 项 + 第七类回归门（字体回退、极小字号溢出、10^6、±SD、单位混合、纯符号 zh、普通英文 zh 负例，细则见 USAGE.md）。

@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## v1.1.6
+
+第三轮返修（在只读 v1.1.5 冻结包上复制升版；运行时代码零改动，仅 SKILL/USAGE 文档与自测新增回归门）：
+
+- `SKILL.md` 7996 → 7211 字节（≤7500）：位图 `text_match`/掩膜阈值、平台位图细则、字体回退与极小字号、
+  第七类回归门条目迁到 `USAGE.md` 对应新节，SKILL 留要点与引用；包仍为 50 文件。
+- `selftest/run_high_risk.py` 新增 `case6_regressions`（7 组 46 项断言，运行时生成 fixture）：
+  `font_fallback`（声明栈首位缺失 → 实际度量/渲染回退到栈内可用字体，声明栈原样保留）、
+  `tiny_font_overflow`（30×12 px 框最小字号仍溢出 → `label_at_min_size:L1`、`layout_overflow_requires_human`、
+  rc=1）、`ten_power_six`（`1×10^{6}` 的 6 为 `<tspan data-script="sup">`，无字面 `^{`）、
+  `pm_sd`（`5.2 ± 0.3`、`mean ± SD`、`n = 3` 逐字保留）、`unit_mixing`（`mg/mL`、`µM`、`37 °C`、`24 h`、`2 mM`
+  恢复且 `mg/ml`/`uM`/`37 C`/`24 hr` 不出现）、`pure_symbol_zh`（纯符号 zh 目标按
+  `symbolic_or_numeric_target` 放行）、`prose_english_zh_negative`（zh 行写普通英文 → `language_script` fail，
+  规则 `ordinary_latin_words_require_cjk`，rc=1）。五类原有 92 项断言逐项不变、全过；总计 6 节 138 项。
+- 位图高仿真证据（包外 runner，非官方合成图，报告标注 `official=false`）：1600×1200 RGB、
+  1,178,201 字节，渐变+逐像素噪声背景、2× 超采样抗锯齿细胞/面板/箭头、6 个烧入旧文字的标签框。
+  正例 3 次：`status=ok`、`input_kind=raster`、`render_path=labels_plan_pillow`、四个语义维
+  `confidence=coarse`、`labels_check.status=coarse_pass`、框外 `max_abs_diff=0`、`ssim=1.0`、
+  `outside_changed_pixels=0`（`outside_pixels=1401024`、`ssim_blocks=21360`、`mask_coverage=27.03%`），
+  `text_match` 全部 `font=NotoSansCJK-Regular.ttc`、`font_fallback=DejaVuSans.ttf`（L2 zh NCC 0.9716，其余 1.0）。
+  独立 numpy 像素几何核对与包内 `labels_check.json`/layout 行逐项相等（6 框 ink 1125–2025 px、2 行带、
+  bbox 在框内、框内改动 23316 px、框外改动 0）。字体回退栈变体 3 次 `ok`；负例 `neg_prose_zh`、
+  `neg_missing_en`、`neg_missing_glyph` 各 3 次 `fail`（rc=1），失败维分别为 `language_version`、
+  `language_version`+`text_accuracy`、`text_accuracy`。
+- 16 个共享案例 × 3 次回归（主 8 ok、边界 4 按设计 fail、探针 4 ok），契约硬违规 0；
+  `baseline_compare.py` 默认报告保持系统临时目录（包外）。
+
 ## v1.1.5
 重做冻结补记：从只读 v1.1.4 冻结包重新复制工作目录复现；位图 `language_rows` 的 zh 判断同步使用完整 CJK 范围与普通拉丁词约束（纯符号/数字/科学缩写不强制 CJK，普通英文词仍判错），补齐独立 3 次回归、错误语言负例与三失败边界 `contract_guard.py` 实跑证据。
 
