@@ -25,7 +25,7 @@ description: 按给定正确文字或中英对照表修正科研图标签，完�
 
 上下标用 `^{...}` / `_{...}` 标注，例如 `10^{6} cells/mL`、`F_{1}`。
 
-平台 G04-R01～R04 为位图题：输入 `original.png`，要 `figure.png` 与 `labels_check.json`。先读 task 与原图，在 `/app/work/labels_plan.json` 写语言版本与每标签 `label_id`/`box`/`original`/`target`（双语 `target_zh`+`target_en`）；`run_case.py` 按框清背景、Pillow 合成文字层并粗检；外部改图用 `--figure` 封存，无 plan 只复制原图 `partial`；细则见 USAGE.md。
+平台 G04-R01～R04 为位图题：输入 `original.png`，要 `figure.png` 与 `labels_check.json`（官方原图未取得时所有官方图结论一律 UNVERIFIED；包内位图实测均为非官方合成探针 `official=false`）。先读 task 与原图，在 `/app/work/labels_plan.json` 写语言版本与每标签 `label_id`/`box`/`original`/`target`（双语 `target_zh`+`target_en`）；`run_case.py` 按框清背景、Pillow 合成文字层并粗检；外部改图用 `--figure` 封存，无 plan 只复制原图 `partial`；细则见 USAGE.md。
 
 ## 步骤
 
@@ -60,4 +60,4 @@ description: 按给定正确文字或中英对照表修正科研图标签，完�
 
 ## 自查
 
-1. `python selftest/run_selftest.py`：4 案例 × 3 轮 + 3 个负例，核对 `label_audit.json`、`layout_report.json`、SVG 坐标回读与四级轨迹，须 `deterministic=true`、`status=pass`。另跑 `python selftest/run_high_risk.py --work <包外目录> --report <包外报告>`：五类 92 项 + 第七类回归门（字体回退、极小字号溢出、10^6、±SD、单位混合、纯符号 zh、普通英文 zh 负例，细则见 USAGE.md）。
+1. `python selftest/run_selftest.py`：4 案例 × 3 轮 + 3 个负例，核对 `label_audit.json`、`layout_report.json`、SVG 坐标回读与四级轨迹，须 `deterministic=true`、`status=pass`。另跑 `python selftest/run_high_risk.py --work <包外目录> --report <包外报告>`：6 节 138 项（原五类 92 项 + 第七类回归门，细则见 USAGE.md）。位图高保真探针：`python selftest/run_highfidelity_bitmap.py --out-root <包外目录> --repeats 3`（非官方合成图 `official=false`，summary 含 `log_index`）。

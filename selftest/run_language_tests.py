@@ -12,7 +12,7 @@ Two runs:
    text left in place) -> must fail on `languages/*`.
 
 Usage:
-    python selftest/run_language_tests.py [--report selftest/reports/language_report.json]
+    python selftest/run_language_tests.py [--report <path outside package>]
 """
 
 import argparse
@@ -36,7 +36,7 @@ def _render(case, out):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--report", default=str(PACKAGE_ROOT / "selftest" / "reports" / "language_report.json"))
+    parser.add_argument("--report", default=str(pathlib.Path(tempfile.gettempdir()) / "figure-label-bilingual_selftest" / "language_report.json"))
     args = parser.parse_args(argv)
 
     en_case = PACKAGE_ROOT / "selftest" / "cases" / "en_only.json"

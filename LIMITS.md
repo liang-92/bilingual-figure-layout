@@ -17,7 +17,7 @@
   `6` 格 NCC 0.273 并失败；擦除整框的反例 `text_match` fail、`result.status=fail`
 - `raster_probe` 用 Pillow 独立打开产物并记录 size / mode / alpha
 
-也就是说位图路径的结论是**粗检通过**，不是精确通过。样例见 `runtime_out/b_bitmap5/result.json`。
+也就是说位图路径的结论是**粗检通过**，不是精确通过。复验入口：包外运行 `selftest/run_high_risk.py` 的 case5，或 `selftest/run_highfidelity_bitmap.py` 的 `positive/runs/run_1/output/labels_check.json`（后者是非官方合成图，`official=false`）。
 
 公开数据集的 `case.json` 清单显示 G04-R01～R04 的 `input_files[].path` 都是 `original.png`
 （1.1–2.2 MB），`output_contract` 只要求 `figure.png` 与 `labels_check.json`。这是 **manifest 推断**，
@@ -56,11 +56,11 @@ plan 缺少必需语言、目标缺失或像素核对失败都写 `fail`，缺�
 
 ## 8. naive 基线含一项"无区分度"的指标
 
-`gain_report.json` 的 naive 臂是受控模拟（逐词直译 + 固定 10pt + 单行），报告默认写到包外。`language_compliance` 在两臂都是 1.0，且这是**正确结果**：naive 臂只写案例要求的语言，并没有违反语言版本；旧指标（只判断"有没有中文/英文"）语义太弱才是矛盾来源，现已改为精确语言集比较，见 `selftest/reports/language_report.json`。`gain_report.json` 对零差值项写 `no_difference_reason`，不用“有差值”包装合规门禁。
+`gain_report.json` 的 naive 臂是受控模拟（逐词直译 + 固定 10pt + 单行），与 skill 臂同为本机确定性脚本管线，无真实 Agent 臂：报告写 `evaluation_mode=non_agent_scripted_baseline`、`agent_arms_executed=false`、`usage_gain_is_agent_gain=false`，差值不得当作真实 Agent 或平台增益。默认报告写到包外；本机 v1.1.7 复算的冻结快照在包根 `gain_report.json`（案例 `g04-mock-long-label`：skill 五项全 1.0，naive 文字 0.0、数字符号 0.25、排版容量 0.5、结构 0.8333、语言 1.0），逐字节复现命令见 `USAGE.md`。`language_compliance` 在两臂都是 1.0，且这是**正确结果**：naive 臂只写案例要求的语言，并没有违反语言版本；旧指标（只判断"有没有中文/英文"）语义太弱才是矛盾来源，现已改为精确语言集比较，见包内冻结样例 `selftest/reports/language_report.json`（脚本默认报告写包外临时目录）。`gain_report.json` 对零差值项写 `no_difference_reason`，不用“有差值”包装合规门禁。
 
 ## 9. 成绩口径
 
-包内所有数字来自本机实跑（12 次自测、26 项栅格检查、2 个栅格反例、语言正反例、naive 五项指标、位图样例、五类高风险回归 92 项断言），不含也未声称玻尔平台评分。历史内部等权分只用于纵向比较，不把内部口径当平台分。
+包内所有数字来自本机实跑（12 次自测、26 项栅格检查、2 个栅格反例、语言正反例、naive 五项指标、位图样例、六节高风险回归 138 项断言），不含也未声称玻尔平台评分。历史内部等权分只用于纵向比较，不把内部口径当平台分。
 
 ## 10. v1.1.5 外部验收边界
 
@@ -70,16 +70,12 @@ plan 缺少必需语言、目标缺失或像素核对失败都写 `fail`，缺�
 - 纯符号 zh 标签（如 `MAPs→MMPs`）免 CJK 仅适用于非普通拉丁词的符号/数字/科学记号；普通英文词
   仍按语言错误失败，不改变 `languages/case` 对语言集合的精确要求。
 
-## 11. v1.1.6 外部验收边界
+## 11. v1.1.6/v1.1.7 外部验收边界
 
-- 2026-12-19 的高仿真位图证据使用的是包外 runner 构造的**非官方合成** `original.png`
-  （1600×1200 RGB，1,178,201 字节，`official=false`），不是平台 G04-R01～R04 的真实原图；真实原图
-  与真实图像模型、Agent 视觉读图生成 `labels_plan` 仍未实测，继续保持外部 UNVERIFIED。
-- 合成图上位图正例的 6 个框均为均匀浅底、旧文字为规整印刷体；真实扫描图的底色不均、压缩噪声、
-  旋转/倾斜文字会让矩形擦除留下可见色块，属于 `bitmap_text_erasure_is_rect_patch` 限制本身。
-- `text_match` 是模板 NCC（整串 ≥0.85、逐字格 ≥0.55），L2 zh 在合成图上 NCC 0.9716；通过不等于
-  OCR 识别正确，位图上标 `10^6` 的精确识别仍建议人工或官方 OCR 复核。
-- 字体回退只验证“声明栈首位缺失 → 回退到栈内下一可用字体并记录实际文件名”，本机可用的中文字体是
-  NotoSansCJK-Regular.ttc；Windows(msyh/PingFang) 上的回退路径未在本机实测。
-- `font_family` 断言比对的仍是声明栈（写进 SVG 的 `font-family`），实际度量字体记录在
-  `environment.metrics_backends`，两者不可混写成“渲染字体=首个声明字体”。
+- **官方原图（UNVERIFIED）**：截至 v1.1.7，本轮未取得平台 G04-R01～R04 的官方 `original.png`，也未在官方原图上执行位图链路；所有涉及官方图的结论一律标 **UNVERIFIED**，不得写成“官方真实位图已通过”，`official=true` 的位图正例与独立几何核对都不存在。
+- **非官方高保真合成探针（`official=false`）**：`selftest/run_highfidelity_bitmap.py`（v1.1.7 起随包可复跑）确定性构造 1600×1200 RGB、1,178,201 字节的非官方合成 `original.png`（渐变+逐像素噪声、2× 超采样抗锯齿细胞/面板/箭头、6 个烧入旧文字框），在包外目录跑 3 轮正例 + 字体回退栈变体 + 3 个负例（各 3 轮）并做独立 numpy 掩膜/SSIM/墨迹行带重算；summary 与 `log_index` 写明 `official=false`，不与官方原图证据交叉引用。
+- 合成图上位图正例的 6 个框均为均匀浅底、旧文字为规整印刷体；真实扫描图的底色不均、压缩噪声、旋转/倾斜文字会让矩形擦除留下可见色块，属于 `bitmap_text_erasure_is_rect_patch` 限制本身。
+- `text_match` 是模板 NCC（整串 ≥0.85、逐字格 ≥0.55），L2 zh 在合成图上 NCC 0.9716；通过不等于 OCR 识别正确，位图上标 `10^6` 的精确识别仍建议人工或官方 OCR 复核。
+- 字体回退只验证“声明栈首位缺失 → 回退到栈内下一可用字体并记录实际文件名”，本机可用的中文字体是 NotoSansCJK-Regular.ttc；Windows(msyh/PingFang) 上的回退路径未在本机实测。
+- `font_family` 断言比对的仍是声明栈（写进 SVG 的 `font-family`），实际度量字体记录在 `environment.metrics_backends`，两者不可混写成“渲染字体=首个声明字体”。
+- 探针脚本依赖 Pillow、numpy 与 Noto CJK/DejaVu 字体（自动探测路径）；缺任一依赖时以退出码 3 明确报缺，不生成伪造 summary。

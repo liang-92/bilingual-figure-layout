@@ -56,7 +56,7 @@ python compliance_check.py --package . [--report reports/compliance_report.json]
 ```
 
 文件数 ≤50、单文件 ≤500KB、总计 ≤2MB、无二进制/base64、无符号链接、无凭证，另查 `SKILL.md`
-frontmatter 仅 name + description 且 ≤8KB。
+frontmatter 仅 name + description 且 ≤7500 字节。
 
 ## baseline_compare.py
 
@@ -66,6 +66,17 @@ python baseline_compare.py --case A.json [B.json ...] --workdir tmp/baseline [--
 
 naive 臂：逐词直译（丢括号内限定语与单位）、固定 10pt、单行不换行。排版指标用"按必需文字计算的
 容量"衡量，避免 naive 靠缩短文字伪装成放得下。
+
+默认报告写到包外系统临时目录（`figure-label-bilingual_selftest/gain_report.json`）。包根随附冻结快照
+`gain_report.json`（v1.1.7）是 **non-agent 脚本基线**：`evaluation_mode=non_agent_scripted_baseline`、
+`agent_arms_executed=false`、`usage_gain_is_agent_gain=false`、`honesty_note` 写明两臂都是本机脚本管线，
+不是真实 Agent 运行，差值不冒充真实 Agent 或平台增益。逐字节复现（cwd=包根）：
+
+```
+python -B baseline_compare.py --case selftest/cases/long_label.json --workdir /tmp/g04_gain_work --report gain_report.json
+```
+
+报告内 `per_case[*].report_path` 记为传入的相对路径 `gain_report.json`，不含本机绝对路径或时间戳。
 
 ## selftest/run_selftest.py
 
@@ -96,7 +107,8 @@ python selftest/run_language_tests.py
 ```
 
 en-only 案例应 pass；把双语输出改写成 `data-language-version="en"` 应 fail，失败名单为
-`languages/label:L1..L4` + `languages/case`。
+`languages/label:L1..L4` + `languages/case`。默认 `--report` 写到包外临时目录（不写包内）；
+`selftest/reports/language_report.json` 为冻结样例。
 
 ### 栅格反例
 
@@ -104,7 +116,7 @@ en-only 案例应 pass；把双语输出改写成 `data-language-version="en"` �
 python selftest/run_raster_negative.py
 ```
 
-两个反例都必须失败：删除上标 `tspan`、给上标 `tspan` 加 `display="none"`（字符仍在文件里，仅浏览器不画）。
+两个反例都必须失败：删除上标 `tspan`、给上标 `tspan` 加 `display="none"`（字符仍在文件里，仅浏览器不画）。默认 `--report` 写到包外临时目录（不写包内）。
 
 ### 位图输入
 
@@ -175,3 +187,94 @@ python selftest/run_high_risk.py --work <包外目录> --report <包外报告.js
 6. `pure_symbol_zh`：纯符号 zh 目标允许（`symbolic_or_numeric_target`），输出 `ok`。
 7. `prose_english_zh_negative`：zh 行写普通英文（`Tumour cell 37 °C`）必须 `fail`，`language_script`
    失败并记 `ordinary_latin_words_require_cjk`，退出码 1。
+
+
+## 示例（原 `examples/example_commands.md` 并入）
+
+以下命令与返回结构在本机真实执行过，用于说明调用方式与产物。
+
+## 1. 双语案例一次跑完
+
+```
+python run_case.py --case examples/example_bilingual_case.json --out /app/output
+```
+
+```json
+{
+  "case_id": "example-bilingual-2panel",
+  "contract": "pass",
+  "dimensions": {
+    "text_accuracy": "pass",
+    "language_version": "pass",
+    "layout_readability": "pass",
+    "structure_preserved": "pass",
+    "delivery_compliance": "pass"
+  },
+  "limits": []
+}
+```
+
+产物：`figures/example-bilingual-2panel.svg`（可编辑）、`.png`（预览）、`label_diff.json`、
+`layout_params.json`、`label_check.json`、`invariants.json`、`typography.json`、`manifest.json`、`result.json`。
+
+## 2. 只解排版、不渲染
+
+```
+python render_labels.py --case examples/example_bilingual_case.json --out /app/out
+```
+
+```json
+{"status": "ok", "case_id": "example-bilingual-2panel", "language_version": "bilingual",
+ "labels": 4, "targets": 8, "overlaps": 0, "limits": []}
+```
+
+`layout_params.json` 里每个标签都能看到：`font_size_pt`/`font_size_px`、`line_count`、
+`wrap`（每行文本）、`block_tops`（中英两块的纵坐标）、`text_bbox`、`size_attempts`（为什么降到该档）。
+
+## 3. 单语中文案例
+
+```
+python run_case.py --case examples/example_mono_zh_case.json --out /app/output
+```
+
+五维全 pass，`labels[].languages` 只有 `zh` 一个键，说明语言版本被严格按案例执行。
+
+## 4. 逐字符核对
+
+```
+python label_check.py --case examples/example_bilingual_case.json --out /app/output
+```
+
+```json
+{"status": "pass", "summary": {"labels": 4, "label_targets": 8, "labels_failed": [],
+ "structure_failed": [], "layout_failed": [], "status": "pass"}}
+```
+
+`label_check.json` 里每个 `label_id` 的每种语言都有 `checks`：`exact_text`、`scripts`、`numbers`、
+`protected_tokens`、`font_family`、`font_size_ladder`、`language_script`，以及 `char_diff` 空数组。
+
+## 5. 位图底图模式
+
+```
+python render_labels.py --case examples/example_bilingual_case.json --out /app/out --base-image base.png
+```
+
+只产出 PNG，`manifest.limits` 会写 `bitmap_base_vector_export_unavailable`；旧文字用矩形色块清除，
+不声称无损。
+
+## 6. 说明
+
+以上为包内示例数据，平台评分以提交后的反馈为准。
+
+## 高保真合成探针（v1.1.7，包内可复跑，official=false）
+
+```bash
+python -B selftest/run_highfidelity_bitmap.py --out-root /tmp/g04_hf_probe --repeats 3
+```
+
+- 确定性生成非官方合成 `original.png`（1600×1200 RGB、1,178,201 字节，渐变+逐像素噪声背景、2× 超采样抗锯齿细胞/面板/箭头、6 个烧入旧文字的标签框；`official=false`，不是平台 G04-R01～R04 原图）。
+- 5 个变体各 `--repeats` 轮：`positive`（双语默认排版，期望 3/3 `status=ok`、`input_kind=raster`、`render_path=labels_plan_pillow`、四维 `confidence=coarse`、框外 `max_abs_diff=0`、`ssim=1.0`）、`font_fallback`（声明栈首位缺失，3/3 `ok`）、`neg_prose_zh`/`neg_missing_en`/`neg_missing_glyph`（各 3/3 `fail`、rc=1）。
+- 另用独立 numpy/Pillow 复算掩膜外最大通道差、框外改动像素、8×8 分块 SSIM 与每框墨迹/行带/bbox，与 `labels_check.json`/layout 行逐项比对（`independent_matches_package`）。
+- 全部写到包外 `--out-root`：`synthetic_original.png`、`cases/<variant>/case.json`、`<variant>/runs/run_N/{stdout.log,stderr.log,output/}`、`highfidelity_bitmap_summary.json`（末尾 `log_index` 给出每次运行的日志/输出/`figure_sha256` 相对路径）。
+- 依赖 Pillow、numpy 与 Noto CJK/DejaVu 字体（自动探测）；缺依赖以退出码 3 明确报缺。本探针只证明位图管线在非官方合成图上的行为，不能替代官方原图。
+- 官方 G04-R01～R04 `original.png` 未取得：本文档与 `SUBMISSION.md`/`LIMITS.md` 中凡涉及官方图的结论均标 **UNVERIFIED**；包内位图实测仅记在合成探针名下（`official=false`）。

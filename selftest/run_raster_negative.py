@@ -6,7 +6,7 @@ still leaves a file that "contains the characters" somewhere. The raster path mu
 notice: the drawn width shrinks and the raised ink disappears.
 
 Usage:
-    python selftest/run_raster_negative.py [--report selftest/reports/raster_negative_report.json]
+    python selftest/run_raster_negative.py [--report <path outside package>]
 Exit codes: 0 the mutation was caught, 1 it slipped through, 3 no browser
 """
 
@@ -68,7 +68,7 @@ def _mutated_copy(base, tmp, name):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--report", default=str(PACKAGE_ROOT / "selftest" / "reports" / "raster_negative_report.json"))
+    parser.add_argument("--report", default=str(pathlib.Path(tempfile.gettempdir()) / "figure-label-bilingual_selftest" / "raster_negative_report.json"))
     args = parser.parse_args(argv)
 
     results = []

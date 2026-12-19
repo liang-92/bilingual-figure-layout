@@ -2,6 +2,8 @@
 
 级别：P0 结构/交付不可用，P1 维度失分，P2 可读性/维护性。P0 与 P1 必须清零才可交付。
 
+> 说明：表中 `runtime_out/...` 等路径均为历史外部运行记录（未随包），不充当当前包内验收依据；涉及 G04-R01～R04 官方 `original.png` 的历史描述一律按外部未验证看待（v1.1.7 起官方原图结论统一标 UNVERIFIED，包内位图实测仅指非官方合成探针 `official=false`）。
+
 | ID | 级别 | 现象 | 证据 | 修复 | 复测 |
 | --- | --- | --- | --- | --- | --- |
 | D1 | P0 | 结构检查把 `<tspan>` 当成图形：`shape_count` 12 vs 9，`shape_digest` 不等，双语案例必然判失败 | `runtime_out/bilingual/label_check.json` 首次运行 `structure/shape_count exp=9 act=12` | 探针跳过 `tspan/title/desc/metadata` 与根 `<svg>` 节点 | 重跑：`shape_count` 一致；`arrow_count=2` 保持 |
@@ -150,3 +152,13 @@
 | D42 | P2 | `SKILL.md` 7996 字节超过 7500 字节上限 | `wc -c SKILL.md` = 7996 | 位图 `text_match`/掩膜阈值、平台位图细则、字体回退与极小字号、第七类回归门迁到 `USAGE.md`，SKILL 留要点与引用；文件数保持 50 | `wc -c SKILL.md` = 7211；`compliance_check.py` frontmatter 合法 |
 | D43 | P1 | 字体回退、极小字号溢出、10^6、±SD、单位混合、纯符号 zh、普通英文 zh 负例未纳入包内高风险回归门，仅零散存在于 case1/case2 | `run_high_risk.py` 只有五类 section；grep 仅见零星断言 | 新增 `case6_regressions` 七组 46 项断言（运行时生成 fixture），注册进 `main()` | 6 节 138 项断言全过；原五类 92 项逐项不变 |
 | D44 | P1 | 位图证据只有 6.8–11.2 KB 的合成小图，无高仿真大图、无独立于 `bitmap_check` 的像素几何复核 | 评测共享案例位图探针 `original.png` 6843–11227 B | 包外 runner 构造非官方高仿真 1600×1200、1.18 MB 原图（渐变+噪声、2× 超采样抗锯齿图形、6 个旧文字框），3 次正例 + 字体回退变体 + 3 个负例，独立 numpy 重算掩膜外最大通道差/SSIM/框内墨迹与行带 | 正例 `ok`、`max_abs_diff=0`、`ssim=1.0`、`outside_changed=0`，独立结果与 `labels_check.json` 逐项相等；负例 3 类各 3 次 `fail`（rc=1） |
+
+## 第十二轮返修（D45–D49，v1.1.7）
+
+| ID | 级别 | 现象 | 证据 | 修复 | 复测 |
+| --- | --- | --- | --- | --- | --- |
+| D45 | P1 | 包根 50 文件没有 `gain_report.json`，naive 对照报告只写系统临时目录，报告角度未声明 non-agent | 根目录清单无 gain_report；`baseline_compare.py` 默认 `DEFAULT_REPORT` 在临时目录 | 包根随附冻结 `gain_report.json`（`--report gain_report.json` 逐字节复现）；报告新增 `evaluation_mode`/`agent_arms_executed`/`usage_gain_is_agent_gain`/`honesty_note`；`examples/example_commands.md` 并入 `USAGE.md`、移除 `raster_negative_report.json` 腾出文件槽位 | 重生成两次 SHA-256 相同（`773a69ed…`）；compliance 50 文件通过；`run_selftest.py` 对账 `match=true` |
+| D46 | P1 | 高保真合成探针 runner、输入图哈希与原始运行日志在包外，评测方无法复核 | v1.1.6 文档引用的 `run_highfidelity_bitmap_f263.py` 与 `highfidelity_bitmap/` 均不在包内 | 探针脚本收入包内 `selftest/run_highfidelity_bitmap.py`（默认全部输出写包外，summary 附 `log_index`）；文档改引包内脚本与复跑命令 | 包内脚本 `--repeats 3` 从新解压包复跑：`positive`/`font_fallback` 各 3/3 `ok`，3 负例各 3/3 `fail`，独立核对全真 |
+| D47 | P1 | 官方 G04-R01～R04 `original.png` 未取得，文档若干处仍可能被读成“真实位图通过” | 旧表“平台契约：真实 G04-R01 结构 + 合成 original.png”等表述 | 官方原图证据表与合成探针证据表分列；所有官方图结论显式标 UNVERIFIED / 非官方合成探针 `official=false`；`SKILL.md`/`README.md`/`SUBMISSION.md`/`LIMITS.md`/`USAGE.md` 同步 | grep 检查：官方相关结论均带 UNVERIFIED 或 `official=false`；无“官方真实位图通过”断言 |
+| D48 | P2 | `README.md`/`LIMITS.md` 仍以 `runtime_out/...` 作当前证据；`defect_log.md` 多处历史外部路径未声明 | grep `runtime_out` 命中 README/LIMITS 与 defect_log 多处 | 正文当前证据引用改为包内可复跑入口或包外默认路径；defect_log 表头加历史说明 | 非 defect_log 文档无 `runtime_out`；defect_log 命中均在表头声明下 |
+| D49 | P2 | 语言/栅格负例脚本默认把报告写进包内 `selftest/reports/`，运行会改动包内文件；`compliance_check.py` SKILL 上限仍 8 KB | 两脚本 `--report` 默认值指向包内；`MAX_SKILL_BYTES = 8*1024` | 两脚本默认 `--report` 改到包外临时目录；`compliance_check.py` SKILL 上限改 7500 字节，`USAGE.md` 同步 | 默认运行后包内文件数不变；compliance 通过且 `SKILL.md` ≤7500 |

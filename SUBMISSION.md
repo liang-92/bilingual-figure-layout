@@ -1,6 +1,6 @@
 # SUBMISSION
 
-版本：v1.1.6（在只读 v1.1.5 冻结包上复制升版：`SKILL.md` 压到 7211 字节（≤7500），细则迁 `USAGE.md`；`selftest/run_high_risk.py` 新增 `case6_regressions` 七组 46 项回归门（字体回退、极小字号溢出、10^6、±SD、单位混合、纯符号 zh 正例、普通英文 zh 负例），原五类 92 项不变；高仿真非官方位图（1600×1200、1,178,201 字节）3 次正例 + 字体回退变体 + 3 个负例各 3 次与独立 numpy 像素几何核对；运行时代码零改动。）此前 v1.1.5：重做冻结版，从只读 v1.1.4 重新复制复现，并补齐独立 3 次回归与 contract_guard 实跑证据。
+版本：v1.1.7（在只读 v1.1.6 冻结包上复制升版：包根新增可逐字节复现的 `gain_report.json`（`evaluation_mode=non_agent_scripted_baseline`、`agent_arms_executed=false`、`usage_gain_is_agent_gain=false`，non-agent 脚本基线、不冒充真实 Agent 增益）；高保真合成探针收入包内 `selftest/run_highfidelity_bitmap.py`（非官方合成图 `official=false`，用例/输出/日志/summary 写包外并附 `log_index`）；`examples/example_commands.md` 并入 `USAGE.md`，静态 `selftest/reports/raster_negative_report.json` 移除、语言/栅格负例脚本默认报告改到包外（仍 50 文件）；清理文档中包外临时输出路径的当前证据表述，官方原图结论与合成探针证据分表并标 UNVERIFIED / `official=false`；`SKILL.md` 同步；运行时代码零改动。此前 v1.1.6（在只读 v1.1.5 冻结包上复制升版：`SKILL.md` 压到 7211 字节（≤7500），细则迁 `USAGE.md`；`selftest/run_high_risk.py` 新增 `case6_regressions` 七组 46 项回归门（字体回退、极小字号溢出、10^6、±SD、单位混合、纯符号 zh 正例、普通英文 zh 负例），原五类 92 项不变；高仿真非官方位图（1600×1200、1,178,201 字节）3 次正例 + 字体回退变体 + 3 个负例各 3 次与独立 numpy 像素几何核对；运行时代码零改动。）此前 v1.1.5：重做冻结版，从只读 v1.1.4 重新复制复现，并补齐独立 3 次回归与 contract_guard 实跑证据。
 run 字体与 layout 行带修正、三个失败边界补齐 `labels=[]` 及全部契约字段；主路径与状态枚举不变。
 此前 v1.1.4 在 v1.1.3 通过路径上补齐高风险缺口，保持主路径、SVG 矢量文字、
 `layout_report.json`、`label_audit.json`、四级降级逻辑、输出字段与状态枚举兼容；本轮实质修改：
@@ -35,7 +35,7 @@ run 字体与 layout 行带修正、三个失败边界补齐 `labels=[]` 及全�
 
 公开数据集 manifest 显示 G04-R01～R04 的 `case.json` 的 `input_files[].path` 都是 `original.png`，
 `output_contract` 要求 `figure.png` 与 `labels_check.json`。这是 **manifest 推断**，不是下载到四张
-`original.png` 后目视确认；真实形态以平台 `/input` 挂载为准。`run_case.py` 可直接接这种
+`original.png` 后目视确认（官方 G04-R01～R04 原图至今未取得，相关官方图结论一律 **UNVERIFIED**；包内位图实测均为非官方合成探针 `official=false`，不得写成真实位图通过）；真实形态以平台 `/input` 挂载为准。`run_case.py` 可直接接这种
 organizer-local 结构：没有 `labels_plan.json` 且无 `--figure` 时复制原图写 `status=partial` 占契约；
 有 `labels_plan.json` 且无 `--figure` 时按 plan 清框、Pillow 合成文字层（`render_path=labels_plan_pillow`），
 逐语言做字形/语言/排版/模板 NCC 与掩膜外结构粗检，全部通过且输出完整写 `status=ok`，否则 `fail`；
@@ -55,7 +55,7 @@ organizer-local 结构：没有 `labels_plan.json` 且无 `--figure` 时复制�
 `figure-label-bilingual_selftest/test_report.json`，命令输出会打印实际路径）。`reconciliation` 段每次
 按包内实际全部文件重算文件数与字节数，测量对象不排除任何文件；包内不再包含会自我改写的测试报告。
 
-对账口径（包内全部文件）：50 文件 / 476157 字节。
+对账口径（包内全部文件）：50 文件 / 525647 字节。
 
 运行数、案例数、确定性、文件数、字节任一项不一致，`match=false` 且自测退出码非 0；不再区分
 `package_match` 与 `match`。
@@ -68,9 +68,9 @@ organizer-local 结构：没有 `labels_plan.json` 且无 `--figure` 时复制�
 | 自测 4 案例 × 3 轮 | `python selftest/run_selftest.py` | 12 次运行全过，`deterministic=true`，三个负例与重复 `label_id` 探针按预期报错 |
 | 五类高风险回归 | `python selftest/run_high_risk.py --work <包外> --report <包外>` | 5 个分段、92 项断言全过：科学符号/上下标/单位逐字符、长标签换行与字号防溢出、zh/en/bilingual 严格输出、非目标图形与箭头保真、位图一次跑通与契约字段；含 4 组负例 |
 | 第七类回归门（v1.1.6） | `python selftest/run_high_risk.py --work <包外> --report <包外>` | 6 节 138 项断言全过：原五类 92 项不变 + `case6_regressions` 46 项（字体回退、极小字号溢出、10^6、±SD、单位混合、纯符号 zh、普通英文 zh 负例） |
-| 高仿真位图正例（v1.1.6） | 包外 runner `run_highfidelity_bitmap_f263.py`（非官方合成原图 1600×1200、1,178,201 B，`official=false`） | 3/3 次 `status=ok`、`rc=0`、`input_kind=raster`、`render_path=labels_plan_pillow`、四语义维 `confidence=coarse`、`labels_check.status=coarse_pass`；框外 `max_abs_diff=0`、`ssim=1.0`、`outside_changed_pixels=0`、`outside_pixels=1401024`、`ssim_blocks=21360`、`mask_coverage=27.03%`；`text_match` `font=NotoSansCJK-Regular.ttc`、`font_fallback=DejaVuSans.ttf`（L2 zh NCC 0.9716） |
-| 高仿真位图独立核对与负例（v1.1.6） | 同一 runner：独立 numpy 掩膜/SSIM/墨迹行带重算 + 字体回退栈变体 + 3 个负例 | 独立结果与 `labels_check.json`/layout 行逐项相等（6 框 ink 1125–2025 px、bands 2、bbox 在框内、框内改动 23316 px、框外 0）；字体回退变体 3/3 `ok`；`neg_prose_zh`/`neg_missing_en`/`neg_missing_glyph` 各 3/3 `fail`（rc=1），失败维 `language_version`、`language_version`+`text_accuracy`、`text_accuracy` |
-| 包合规（v1.1.6） | `python compliance_check.py --package .` | 50 文件 / `476157` 字节，八项全过；`SKILL.md` 7211 字节 |
+| 高保真合成位图正例（v1.1.7 包内复跑，official=false） | `python -B selftest/run_highfidelity_bitmap.py --out-root <包外目录> --repeats 3`（脚本构造非官方合成原图 1600×1200、1,178,201 B，`official=false`） | 3/3 次 `status=ok`、`rc=0`、`input_kind=raster`、`render_path=labels_plan_pillow`、四语义维 `confidence=coarse`、`labels_check.status=coarse_pass`；框外 `max_abs_diff=0`、`ssim=1.0`、`outside_changed_pixels=0`、`outside_pixels=1401024`、`ssim_blocks=21360`、`mask_coverage=27.03%`；`text_match` `font=NotoSansCJK-Regular.ttc`、`font_fallback=DejaVuSans.ttf`（L2 zh NCC 0.9716） |
+| 高保真合成位图独立核对与负例（v1.1.7 包内复跑，official=false） | 同一脚本：独立 numpy 掩膜/SSIM/墨迹行带重算 + 字体回退栈变体 + 3 个负例；`highfidelity_bitmap_summary.json` 附 `log_index` | 独立结果与 `labels_check.json`/layout 行逐项相等（6 框 ink 1125–2025 px、bands 2、bbox 在框内、框内改动 23316 px、框外 0）；字体回退变体 3/3 `ok`；`neg_prose_zh`/`neg_missing_en`/`neg_missing_glyph` 各 3/3 `fail`（rc=1），失败维 `language_version`、`language_version`+`text_accuracy`、`text_accuracy` |
+| 包合规（v1.1.6） | `python compliance_check.py --package .` | 50 文件 / `525647` 字节，八项全过；`SKILL.md` 7434 字节 |
 | SVG 文本与坐标回读 | 包外自测报告的 `evidence_contract` | 4/4 案例通过：`<text>` 保留、`<tspan>` 上下标、x/y/font-size 与 layout primitive 全等、四级轨迹齐全 |
 | 两份中间证据 | `label_audit.json` / `layout_report.json` | schema 1.0 + UTC；逐字符 `exact_output_target` 与 overlap/overflow 均为实测 |
 | 四级降级 | 包外自测报告的 `degrade_probe` | fit（bilingual）、wrap（long_label）、shrink（9.33px/3 行）各有实测；overflow 记录 `requires_human=true`、`result.status=fail`、`layout_overflow_requires_human` |
@@ -79,15 +79,15 @@ organizer-local 结构：没有 `labels_plan.json` 且无 `--figure` 时复制�
 | 栅格反例 | `python selftest/run_raster_negative.py` | 删一个上标 `data-script="sup"` tspan、或给同一 tspan 加 `display="none"`，均失败于 `raster/L3/{zh,en}/superscript_raised`；baseline 42/42 pass |
 | 缺字反例 | 临时案例加 U+0378 | `glyphs` fail，列出 `{"char":"\\u0378","codepoint":"U+0378"}`，`text_accuracy=fail` |
 | 语言反例 | `python selftest/run_language_tests.py` | en-only pass；双语冒充 en-only fail（`languages/label:L1..L4` + `languages/case`） |
-| naive 对照 | `python baseline_compare.py --case selftest/cases/long_label.json --workdir <包外>/work --report <包外>/gain_report.json` | skill 五项 1.0/1.0/1.0/1.0/1.0；naive 文字 0.0、数字符号 0.25、排版 0.75、结构 0.8333、语言 1.0；语言项差值为 0 的原因写在 `no_difference_reason` |
+| naive 对照 | `python -B baseline_compare.py --case selftest/cases/long_label.json --workdir /tmp/g04_gain_work --report gain_report.json`（cwd=包根；不传 `--report` 写包外临时目录） | skill 五项 1.0/1.0/1.0/1.0/1.0；naive 文字 0.0、数字符号 0.25、排版 0.5、结构 0.8333、语言 1.0；语言项差值为 0 的原因写在 `no_difference_reason`；报告为 non-agent 脚本基线（`evaluation_mode=non_agent_scripted_baseline`、`agent_arms_executed=false`、`usage_gain_is_agent_gain=false`），冻结快照即包根 `gain_report.json` |
 | 位图状态 | `run_case.py --case ... --figure ...` | 顶层 `status=ok`（交付完整），`status_detail` 说明文字/语言粗检；`structure_preserved=coarse_pass`，正常合成 max_diff=0、SSIM=1.0 |
 | 模板匹配正例 | `MAPs→MMPs 修饰`，36px | 整串 NCC 1.0；逐字 M/A/P/s/→/M/M/P/s/修/饰 全部 1.0 |
 | 模板匹配反例 | 输出 `XXXX 0000` | 整串 NCC -0.0404；全部目标字符进 `missing_chars`，`text_accuracy=coarse_fail` |
 | 缺上标反例 | 目标 `1×10^{6} 个细胞/mL`，输出缺 `6` | `6` 格 NCC 0.273，整串 0.1697，`text_accuracy=coarse_fail` |
 | 投影/描边掩膜 | 72px，2px 描边 + 14px 投影 | 8px 外扩 max_diff=26；`0.20×72≈14px` 外扩 max_diff=1，structure=coarse_pass |
-| 包合规 | `python compliance_check.py --package .` | 50 文件 / 476157 字节，八项全过；无 png/pyc/__pycache__ |
+| 包合规 | `python compliance_check.py --package .` | 50 文件 / 525647 字节，八项全过；无 png/pyc/__pycache__ |
 | 提交入口文件 | `Get-Content GITHUB_URL.txt` | 根路径；第一行仓库 URL，第二行 `SKILL.md` |
-| 平台契约 | 真实 G04-R01 结构 + 合成 `original.png` | `figure.png` + `labels_check.json` 均写出，`contract=pass`；交付完整写 `status=ok`，四维给粗检并写 `confidence=coarse` |
+| 平台契约 | manifest 推断的 G04-R01 结构 + 非官方合成 `original.png`（official=false，非官方原图） | `figure.png` + `labels_check.json` 均写出，`contract=pass`；交付完整写 `status=ok`，四维给粗检并写 `confidence=coarse` |
 | 四维达成度 | 对外判断表 | 文字准确、语言版本两维“部分达成”；排版、结构两维“契约级达成”；证据位置见本表各行与包外自测报告；边界见同表各行（位图文字无 OCR，版式只在合成/位图实测） |
 | 缺字反例（平台契约） | `labels_plan` 加 U+0378 | 顶层 `status=fail`，`status_detail` 写“文字粗检未过”，`text_accuracy=coarse_fail`，`checks_failed=["L1/zh:U+0378"]` |
 
@@ -95,7 +95,7 @@ organizer-local 结构：没有 `labels_plan.json` 且无 `--figure` 时复制�
 4×3 自测、`baseline_compare.py` 的报告路径改为包外并用可复算命令重新生成。此前真实修掉的 12 个缺陷
 （`defect_log.md` D19–D30）保留；含一个 P0：`scripts.parse()` 返回 `sup`，栅格检查却按 `super` 判断，上标检查曾是死代码。
 
-未覆盖项：栅格检查不是 OCR，单字差异在长句里可能落在容差内；模板匹配只在合成图上校准，真实 `original.png` 未公开下载到，不能证明真实抗锯齿/投影文本的 NCC 分布。
+未覆盖项：栅格检查不是 OCR，单字差异在长句里可能落在容差内；模板匹配只在合成图上校准，真实 `original.png` 未公开下载到（官方 G04-R01～R04 原图结论一律 **UNVERIFIED**；现有位图实测仅为非官方合成探针 `official=false`），不能证明真实抗锯齿/投影文本的 NCC 分布。
 
 ## v1.1.4 公开同题调研（只学结构，不复制）
 
@@ -152,3 +152,28 @@ v1.1.3 相对 v1.1.2 的差异仅在 `CHANGELOG.md`、`README.md`、`SUBMISSION.
 | 失败边界契约 | `f263_h2_missing_1b5d` / `f2630-b1-missing-target` / `f2630-b2-duplicate-id` | `status=fail`、`labels=[]`、`failure_code` 明确、strict contract pass |
 | 负例不放水 | `negative_wrong_language` 与 `wrong_language` 高风险负例 | 普通英文 zh 目标仍 `language_script` fail、CLI rc=1 |
 | 主路径回归 | 4 案例 × 3 轮 + `run_high_risk.py` | 12 次运行全过、92 项断言全过、旧 v1.1.4 冻结件未改；位图 `10^6` 上标精确 OCR 为外部 UNVERIFIED |
+
+## v1.1.7 第四轮返修：包根 gain_report 与高保真探针证据口径
+
+### 1. 包根 gain_report.json（non-agent 脚本基线，可逐字节复现）
+
+- 文件：`gain_report.json`（案例 `g04-mock-long-label`；`evaluation_mode=non_agent_scripted_baseline`、`agent_arms_executed=false`、`usage_gain_is_agent_gain=false`、`honesty_note` 写明两臂都是本机确定性脚本管线，不是真实 Agent 运行，差值不冒充真实 Agent 或平台增益）。
+- 数值（本机 Linux freetype 环境）：skill 五项 1.0/1.0/1.0/1.0/1.0；naive 文字 0.0、数字符号 0.25、排版容量 0.5、结构 0.8333、语言 1.0；gain 1.0/0.75/0.5/0.1667/0.0；`language_compliance` 零差值原因见 `no_difference_reason`。
+- 复现（cwd=包根）：`python -B baseline_compare.py --case selftest/cases/long_label.json --workdir /tmp/g04_gain_work --report gain_report.json`；两次生成 SHA-256 相同（`773a69edfa8dd2c8cf17613c954429158e7b9127c2b12524648f92a5a40ce6b9`），报告不含绝对路径/时间戳。不传 `--report` 时默认仍写包外临时目录。
+- 文件预算：`examples/example_commands.md` 并入 `USAGE.md`，移除静态 `selftest/reports/raster_negative_report.json`（两负例脚本默认报告改包外），新增 `gain_report.json` 与 `selftest/run_highfidelity_bitmap.py`，仍 50 文件。
+
+### 2. 官方原图证据表（全部 UNVERIFIED）
+
+| 证据 | 状态 | 说明 |
+| --- | --- | --- |
+| 官方 G04-R01～R04 `original.png` | **UNVERIFIED** | 本轮仍未取得四张官方原图，未在官方图上运行位图链路、`bitmap_check`/`raster_check` 或独立几何核对；不得写成真实位图通过 |
+| 官方原图链路 `input_kind=raster`、`render_path=labels_plan_pillow`、框外改动=0 | **UNVERIFIED** | 只在非官方合成探针上实测（见下表 `official=false`），不作为官方图结论 |
+| 真实图像模型 / Agent 视觉读图生成 `labels_plan` | **UNVERIFIED** | 未调用真实图像模型，不把模板 NCC 或合成图结果写成模型质量证明 |
+
+### 3. 非官方高保真合成探针证据表（`official=false`，与上表不交叉引用）
+
+- 入口（包内，v1.1.7）：`python -B selftest/run_highfidelity_bitmap.py --out-root /tmp/g04_hf_probe --repeats 3`；全部用例、输出、日志与 summary 写到包外，`highfidelity_bitmap_summary.json` 末尾 `log_index` 列出每次运行的 `stdout`/`stderr`/`output_dir`/`figure_sha256` 相对路径。
+- 合成原图：脚本确定性生成 1600×1200 RGB、1,178,201 字节，SHA-256 `d7f5939ac5e534a7ff61b83ada46cc2b0b1673eef6c2cf21230e48728cf4c58a`；渐变+逐像素噪声背景、2× 超采样抗锯齿细胞/面板/箭头、6 个烧入旧文字的标签框；**非平台原图**，`official=false`。
+- 结果（3 轮）：`positive` 3/3 `status=ok`、`rc=0`、`input_kind=raster`、`render_path=labels_plan_pillow`、四语义维 `confidence=coarse`、`labels_check.status=coarse_pass`、框外 `max_abs_diff=0`、`ssim=1.0`、`outside_changed_pixels=0`；正例 `figure_sha256` 三轮一致 `f1ef400af08db15d0b71cd0178fe7880ba29a322cd01d23fdc2a294619f70482`；独立 numpy 掩膜/SSIM/墨迹行带与 `labels_check.json`/layout 行逐项相等（6 框 ink 1125–2025 px、bands 2、bbox 在框内、框内改动 23316 px、框外 0）。
+- `font_fallback` 3/3 `ok`（声明栈首位缺失回退到栈内可用字体并记录实际文件名）；负例 `neg_prose_zh`、`neg_missing_en`、`neg_missing_glyph` 各 3/3 `fail`（rc=1），失败维分别 `language_version`、`language_version`+`text_accuracy`、`text_accuracy`。
+- 依赖：Pillow、numpy、Noto CJK/DejaVu 字体（自动探测）；缺依赖退出码 3，不生成伪造 summary。

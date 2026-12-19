@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Controlled baseline: naive translate + fixed 10 pt, no wrap, vs the verified path.
+"""Controlled scripted baseline: naive translate + fixed 10 pt, no wrap, vs the verified path.
 
 Both arms are rendered to real files and measured by the same label_check.py, so
 the numbers describe artefacts.  The naive arm is a simulation of a rushed
 workflow (word-by-word translation, qualifiers dropped, one fixed font size, no
-wrapping); it is not an evaluation of any particular translation model.
+wrapping); it is not an evaluation of any particular translation model or
+agent.  No real agent arm is executed: the report is a non-agent scripted
+baseline and the gain is not an agent gain.
+
+The default report is written outside the package (system temp dir).  The
+frozen snapshot shipped at the package root is reproduced byte-for-byte with:
+    python -B baseline_compare.py --case selftest/cases/long_label.json \
+        --workdir /tmp/g04_gain_work --report gain_report.json
 
 Usage:
-    python baseline_compare.py --case case.json --workdir tmp/baseline [--report reports/gain_report.json]
+    python baseline_compare.py --case case.json --workdir tmp/baseline [--report <path>]
 
 Exit codes: 0 report written, 2 case rejected.
 """
@@ -173,6 +180,14 @@ def compare(case_path, workdir, report_path=None):
 
     report = {
         "case_id": case["case_id"],
+        "evaluation_mode": "non_agent_scripted_baseline",
+        "agent_arms_executed": False,
+        "usage_gain_is_agent_gain": False,
+        "honesty_note": (
+            "scripted baseline only: both arms are local scripted pipelines (not an LLM or "
+            "agent run); gain is the difference between the package pipeline and a naive "
+            "translation script, and must not be reported as real agent or platform gain."
+        ),
         "simulation_note": (
             "naive arm = word-by-word translation with parenthetical qualifiers and units "
             "dropped, one fixed 10 pt size, single line, no wrapping. Both arms are measured "
@@ -194,9 +209,10 @@ def compare(case_path, workdir, report_path=None):
         "no_difference_reason": no_difference_reason,
         "naive_case_limits": json.loads((naive_out / "manifest.json").read_text(encoding="utf-8"))["limits"],
     }
-    report_path = pathlib.Path(report_path) if report_path else DEFAULT_REPORT
-    spec.write_json(report_path, report)
-    report["report_path"] = str(report_path)
+    if report_path:
+        report_path = pathlib.Path(report_path)
+        spec.write_json(report_path, report)
+        report["report_path"] = str(report_path)
     return report
 
 
@@ -230,6 +246,10 @@ def main(argv=None):
 
     final = {
         "cases": [entry["case_id"] for entry in per_case],
+        "evaluation_mode": "non_agent_scripted_baseline",
+        "agent_arms_executed": False,
+        "usage_gain_is_agent_gain": False,
+        "honesty_note": per_case[0]["honesty_note"],
         "simulation_note": per_case[0]["simulation_note"],
         "metric_definitions": per_case[0]["metric_definitions"],
         "per_case": per_case,
@@ -237,7 +257,7 @@ def main(argv=None):
     }
     report_path = pathlib.Path(args.report) if args.report else DEFAULT_REPORT
     for entry in per_case:
-        entry["report_path"] = str(report_path)
+        entry["report_path"] = str(args.report if args.report else report_path)
     spec.write_json(report_path, final)
     print(
         json.dumps(

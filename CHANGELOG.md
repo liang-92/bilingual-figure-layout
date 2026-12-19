@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v1.1.7
+
+第四轮返修（在只读 v1.1.6 冻结包上复制升版；运行时代码零改动，仍 50 文件）：
+
+- 包根新增 `gain_report.json`（`baseline_compare.py` 输出，案例 `g04-mock-long-label`，逐字节可重生成）：non-agent 脚本基线口径，新增 `evaluation_mode=non_agent_scripted_baseline`、`agent_arms_executed=false`、`usage_gain_is_agent_gain=false`、`honesty_note`；默认报告仍写包外临时目录。为守住 50 文件，`examples/example_commands.md` 并入 `USAGE.md` 附录，移除静态 `selftest/reports/raster_negative_report.json`（`run_language_tests.py`/`run_raster_negative.py` 默认 `--report` 改到包外临时目录；`language_report.json` 作为冻结样例保留）。
+- 高保真合成探针改为包内可复跑脚本 `selftest/run_highfidelity_bitmap.py`（`--out-root <包外> --repeats 3`）：确定性生成非官方合成 `original.png`（1600×1200 RGB、1,178,201 字节，`official=false`），跑正例/字体回退变体/3 个负例并做独立 numpy 像素几何核对；`highfidelity_bitmap_summary.json` 末尾 `log_index` 列出每次运行的日志与输出相对路径；缺 numpy/字体时以退出码 3 明确报缺。
+- 证据口径：官方 G04-R01～R04 `original.png` 未取得，凡官方图结论一律标 UNVERIFIED；官方原图证据表与合成探针证据表分列、不交叉引用。文档中包外临时输出路径作为当前证据的引用已清理（`defect_log.md` 历史表头加说明）。
+- `SKILL.md` 同步更新（仍 ≤7500 字节）；`compliance_check.py` 的 SKILL 上限同步为 7500 字节；`selftest/run_high_risk.py` 6 节 138 项断言、三个位图负例、语言互补与字体回退回归不变。
+
 ## v1.1.6
 
 第三轮返修（在只读 v1.1.5 冻结包上复制升版；运行时代码零改动，仅 SKILL/USAGE 文档与自测新增回归门）：
@@ -14,7 +23,7 @@
   恢复且 `mg/ml`/`uM`/`37 C`/`24 hr` 不出现）、`pure_symbol_zh`（纯符号 zh 目标按
   `symbolic_or_numeric_target` 放行）、`prose_english_zh_negative`（zh 行写普通英文 → `language_script` fail，
   规则 `ordinary_latin_words_require_cjk`，rc=1）。五类原有 92 项断言逐项不变、全过；总计 6 节 138 项。
-- 位图高仿真证据（包外 runner，非官方合成图，报告标注 `official=false`）：1600×1200 RGB、
+- 位图高仿真证据（v1.1.6 由当时包外 runner 生成；v1.1.7 起由包内 `selftest/run_highfidelity_bitmap.py` 复跑；非官方合成图，`official=false`）：1600×1200 RGB、
   1,178,201 字节，渐变+逐像素噪声背景、2× 超采样抗锯齿细胞/面板/箭头、6 个烧入旧文字的标签框。
   正例 3 次：`status=ok`、`input_kind=raster`、`render_path=labels_plan_pillow`、四个语义维
   `confidence=coarse`、`labels_check.status=coarse_pass`、框外 `max_abs_diff=0`、`ssim=1.0`、
